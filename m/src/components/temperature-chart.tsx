@@ -128,7 +128,7 @@ export const TemperatureChart = memo(function TemperatureChart({
       }}
       className="mt-3.5 rounded-2xl border border-hairline bg-surface px-4 pb-4 pt-4"
     >
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <Text className="text-[13px] font-semibold text-ink">{t('temperatureChartTitle')}</Text>
         <View className="flex-row items-center gap-3">
           {hasGpu ? (

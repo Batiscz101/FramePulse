@@ -176,7 +176,7 @@ async function getAnonymousJwt(authUrl: string, forceRefresh = false): Promise<s
   }
 
   const promise = (async () => {
-    const token = await fetchAnonymousJwt(authUrl);
+    const [se,sp]=await AsyncStorage.multiGet([AUTH_EMAIL_KEY,AUTH_PASSWORD_KEY]);let token=se?.[1]&&sp?.[1]?await authenticateEmail('sign-in',se[1],sp[1]).catch(()=>null):null;if(!token)token=await fetchAnonymousJwt(authUrl);
     if (token) {
       cachedToken = {
         authUrl,
@@ -382,3 +382,11 @@ export async function fetchLiveStatus(): Promise<LiveStatusRow | null> {
   });
   return rows[0] ?? null;
 }
+
+const AUTH_EMAIL_KEY='framepulse.auth.email';
+const AUTH_PASSWORD_KEY='framepulse.auth.password';
+export async function getSignedInEmail(){return (await AsyncStorage.getItem(AUTH_EMAIL_KEY))?.trim()||null;}
+export async function signOutUser(){clearAnonymousTokenCache();await AsyncStorage.multiRemove([AUTH_EMAIL_KEY,AUTH_PASSWORD_KEY]);}
+async function authenticateEmail(mode:'sign-in'|'sign-up',email:string,password:string){const {url,authUrl}=await readConnectionSettings();const base=deriveNeonAuthUrl(url,authUrl);if(!base)throw new Error('Missing Auth URL');const res=await fetch(`${base}/${mode}/email`,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',Origin:'http://localhost'},body:JSON.stringify(mode==='sign-up'?{email:email.trim(),password,name:email.trim().split('@')[0]||'Player'}:{email:email.trim(),password})});const p=await res.json().catch(()=>null);if(!res.ok)throw new Error(typeof p?.message==='string'?p.message:`Auth failed (${res.status})`);let t=res.headers.get('set-auth-jwt')?.trim()||null;if(!t||!t.startsWith('eyJ')){const raw=extractJwtFromPayload(p,res.headers);if(raw&&raw.startsWith('eyJ'))t=raw;else if(raw){const tr=await fetch(`${base}/token`,{headers:{Accept:'application/json',Authorization:`Bearer ${raw}`}});const tp=await tr.json().catch(()=>null);const cand=extractJwtFromPayload(tp,tr.headers);if(cand&&cand.startsWith('eyJ'))t=cand;}}if(!t)throw new Error('No JWT returned');cachedToken={authUrl:base,token:t,expiresAt:Date.now()+getJwtTtlMs(t)};await AsyncStorage.multiSet([[AUTH_EMAIL_KEY,email.trim()],[AUTH_PASSWORD_KEY,password]]);return t;}
+export async function signInWithEmail(e:string,p:string){await authenticateEmail('sign-in',e,p);}
+export async function signUpWithEmail(e:string,p:string){await authenticateEmail('sign-up',e,p);}

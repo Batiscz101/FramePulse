@@ -294,6 +294,8 @@ class SupabaseClient:
         key: str = "",
         *,
         auth_url: str = "",
+        email: str = "",
+        password: str = "",
         timeout: float = DEFAULT_TIMEOUT,
         retries: int = DEFAULT_RETRIES,
         token_ttl: float = DEFAULT_ANONYMOUS_TOKEN_TTL_SECONDS,
@@ -308,6 +310,8 @@ class SupabaseClient:
         self._key = (key or "").strip()
         self._static_jwt = is_jwt_token(self._key)
         self._auth_url = "" if self._static_jwt else derive_neon_auth_url(base, auth_url)
+        self._email = (email or "").strip()
+        self._password = password or ""
         self._timeout = timeout
         self._retries = max(1, retries)
         self._token_ttl = max(1.0, float(token_ttl))
@@ -447,11 +451,12 @@ class SupabaseClient:
     def upsert_live_status(self, row: dict[str, Any]) -> None:
         """Inserts or updates the singleton `live_status` row (id = 'default')."""
         row = sanitize_row(LIVE_STATUS_COLUMNS, dict(row))
-        row.setdefault("id", LIVE_STATUS_ID)
+        live_id = self._current_user_id() or LIVE_STATUS_ID
+        row.setdefault("id", live_id)
         updated = self._request(
             "PATCH",
             "/live_status",
-            params={"id": f"eq.{LIVE_STATUS_ID}"},
+            params={"id": f"eq.{live_id}"},
             json=row,
             prefer="return=representation",
         )
@@ -472,6 +477,51 @@ class SupabaseClient:
         self._request("POST", "/fps_samples", json=sanitized)
 
     # -- HTTP & Neon Auth ----------------------------------------------------
+
+    def _current_user_id(self) -> str | None:
+        token = self._get_auth_token()
+        if not token:
+            return None
+        parts = token.split(".")
+        if len(parts) < 2:
+            return None
+        try:
+            import base64
+            pad = parts + "=" * ((4 - len(parts) % 4) % 4)
+            claims = json.loads(base64.urlsafe_b64decode(pad.encode("ascii")).decode("utf-8"))
+            sub = claims.get("sub")
+            return str(sub).strip() if sub else None
+        except Exception:
+            return None
+
+    def _fetch_email_jwt(self) -> str | None:
+        if not self._auth_url or not self._email or not self._password:
+            return None
+        sign_url = f"{self._auth_url}/sign-in/email"
+        payload = json.dumps({"email": self._email, "password": self._password}).encode("utf-8")
+        req = urllib.request.Request(
+            sign_url,
+            data=payload,
+            method="POST",
+            headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.2.0"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self._timeout) as response:
+                body = response.read()
+                jwt_tok = response.headers.get("set-auth-jwt")
+                if jwt_tok and jwt_tok.strip().startswith("eyJ"):
+                    return jwt_tok.strip()
+                cand = extract_jwt_from_response(body, response.headers)
+                if cand and cand.startswith("eyJ"):
+                    return cand
+                if cand:
+                    treq = urllib.request.Request(f"{self._auth_url}/token", headers={"Accept": "application/json", "Authorization": f"Bearer {cand}"})
+                    with urllib.request.urlopen(treq, timeout=self._timeout) as tres:
+                        return extract_jwt_from_response(tres.read(), tres.headers)
+                return None
+        except Exception as exc:
+            LOG.warning("Could not sign in with email at %s: %s", sign_url, exc)
+            return None
 
     def _fetch_anonymous_jwt(self) -> str | None:
         if not self._auth_url:
@@ -512,7 +562,7 @@ class SupabaseClient:
                 self._anon_token = None
                 self._anon_token_expires_at = 0.0
 
-            token = self._fetch_anonymous_jwt()
+            token = self._fetch_email_jwt() if (self._email and self._password) else self._fetch_anonymous_jwt()
             if token:
                 ttl = _jwt_expiry_ttl(token, self._token_ttl)
                 self._anon_token = token

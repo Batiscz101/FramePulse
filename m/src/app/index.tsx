@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Plus, Search, Settings2, X } from 'lucide-react-native';
+import { Plus, Search, User, X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GameCard } from '@/components/game-card';
@@ -141,6 +141,7 @@ export default function GamesScreen() {
                 <Text className="mt-1.5 text-[13px] text-muted">
                   {gamesCount(language, games.length)} · {t('pcTelemetry')}
                 </Text>
+                
                 {offline ? (
                   <View className="mt-2">
                     <OfflineBadge lastSync={lastSync} />
@@ -149,7 +150,6 @@ export default function GamesScreen() {
               </View>
 
               <View className="mt-1 flex-row items-center gap-2">
-                {offline ? (
                 <Pressable
                   onPress={() => router.push({ pathname: '/connection' })}
                   hitSlop={8}
@@ -158,9 +158,8 @@ export default function GamesScreen() {
                   className="h-9 w-9 items-center justify-center rounded-full border border-hairline bg-surface"
                   style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
                 >
-                  <Settings2 size={15} color={colors.muted} strokeWidth={2} />
+                  <User size={15} color={colors.muted} strokeWidth={2} />
                 </Pressable>
-              ) : null}
                 <LanguageToggle />
                 <ThemeToggle />
 

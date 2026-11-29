@@ -40,6 +40,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "neon_api_key": "",
     # Optional Neon Auth base URL; empty = derived automatically from neon_url.
     "neon_auth_url": "",
+    "email": "",
+    "password": "",
     # Path to PresentMon (relative to the pc-agent folder).
     "presentmon_path": "tools/PresentMon.exe",
     # How often visible games are checked (seconds).
@@ -247,6 +249,8 @@ class Config:
     ignore_processes: frozenset[str] = frozenset()
     force_games: frozenset[str] = frozenset()
     neon_auth_url: str = ""
+    email: str = ""
+    password: str = ""
     debug: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
@@ -362,6 +366,8 @@ def load_config(path: Path | None = None) -> Config:
         neon_url=url,
         neon_api_key=key,
         neon_auth_url=auth_url,
+        email=str(merged.get("email") or "").strip(),
+        password=str(merged.get("password") or ""),
         presentmon_path=presentmon,
         data_dir=data_dir,
         poll_interval=_number(merged, "poll_interval_seconds", 2.0, 0.5),

@@ -94,9 +94,9 @@ export const FpsChart = memo(function FpsChart({ session, samples }: FpsChartPro
       }}
       className="rounded-2xl border border-hairline bg-surface px-4 pb-4 pt-4"
     >
-      <View className="flex-row items-center justify-between">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <Text className="text-[13px] font-semibold text-ink">{t('chartTitle')}</Text>
-        <View className="flex-row items-center gap-3">
+        <View className="flex-row flex-wrap items-center gap-x-2.5 gap-y-0.5">
           <Text className="text-[11px] text-faint">{t('fpsChartNote')}</Text>
           <Text className="text-[11px] text-faint">{t('chartHint')}</Text>
         </View>
@@ -193,7 +193,7 @@ export const FpsChart = memo(function FpsChart({ session, samples }: FpsChartPro
         </Text>
       </View>
 
-      <View className="mt-3 flex-row items-center justify-between border-t border-hairline pt-3">
+      <View className="mt-3 flex-row flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
         <View className="flex-row items-center gap-1.5">
           <View className="h-1.5 w-1.5 rounded-full bg-accent" />
           <Text className="text-[10px] text-muted">FPS</Text>

@@ -1,5 +1,5 @@
 {
-  "neon_url": "https://ep-dark-base-bhm8rvp5.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1",
+  "neon_url": "https://neon.tech",
   "neon_api_key": "",
   "neon_auth_url": "",
   "presentmon_path": "tools/PresentMon.exe",
@@ -18,5 +18,7 @@
   "ignore_processes": [],
   "force_games": [],
   "data_dir": "",
-  "debug": false
+  "debug": false,
+  "email": "",
+  "password": ""
 }

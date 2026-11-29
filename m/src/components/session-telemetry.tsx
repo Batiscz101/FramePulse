@@ -12,8 +12,8 @@ function TelemetryColumn({ title, rows }: { title: string; rows: StatRow[] }) {
       <View className="mt-2 gap-1.5">
         {rows.map((row) => (
           <View key={row.label} className="flex-row items-center justify-between gap-2">
-            <Text className="text-[11px] text-muted" numberOfLines={1}>{row.label}</Text>
-            <Text className="text-[12px] font-medium text-ink" style={tabularNums} numberOfLines={1}>{row.value}</Text>
+            <Text className="flex-1 text-[11px] text-muted" numberOfLines={1}>{row.label}</Text>
+            <Text className="shrink-0 text-[12px] font-medium text-ink" style={tabularNums} numberOfLines={1}>{row.value}</Text>
           </View>
         ))}
       </View>
@@ -21,16 +21,20 @@ function TelemetryColumn({ title, rows }: { title: string; rows: StatRow[] }) {
   );
 }
 export function SessionTelemetry({ session }: { session: GameSession }) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
+  const cs = language === 'cs';
+  const avgLbl = cs ? 'Teplota (průměr)' : 'Temp (avg)';
+  const maxLbl = cs ? 'Teplota (max)' : 'Temp (max)';
+  const loadLbl = cs ? 'Vytížení' : 'Load';
   const gpuRows: StatRow[] = [
-    typeof session.gpuTempAvg === 'number' ? { label: t('telemetryGpuTempAvg'), value: formatTempC(session.gpuTempAvg) ?? '—' } : null,
-    typeof session.gpuTempMax === 'number' ? { label: t('telemetryGpuTempMax'), value: formatTempC(session.gpuTempMax) ?? '—' } : null,
-    typeof session.gpuLoadAvg === 'number' ? { label: t('telemetryGpuLoad'), value: formatPercent(session.gpuLoadAvg) ?? '—' } : null,
+    typeof session.gpuTempAvg === 'number' ? { label: avgLbl, value: formatTempC(session.gpuTempAvg) ?? '—' } : null,
+    typeof session.gpuTempMax === 'number' ? { label: maxLbl, value: formatTempC(session.gpuTempMax) ?? '—' } : null,
+    typeof session.gpuLoadAvg === 'number' ? { label: loadLbl, value: formatPercent(session.gpuLoadAvg) ?? '—' } : null,
   ].filter((row): row is StatRow => row !== null);
   const cpuRows: StatRow[] = [
-    typeof session.cpuTempAvg === 'number' ? { label: t('telemetryCpuTempAvg'), value: formatTempC(session.cpuTempAvg) ?? '—' } : null,
-    typeof session.cpuTempMax === 'number' ? { label: t('telemetryCpuTempMax'), value: formatTempC(session.cpuTempMax) ?? '—' } : null,
-    typeof session.cpuLoadAvg === 'number' ? { label: t('telemetryCpuLoad'), value: formatPercent(session.cpuLoadAvg) ?? '—' } : null,
+    typeof session.cpuTempAvg === 'number' ? { label: avgLbl, value: formatTempC(session.cpuTempAvg) ?? '—' } : null,
+    typeof session.cpuTempMax === 'number' ? { label: maxLbl, value: formatTempC(session.cpuTempMax) ?? '—' } : null,
+    typeof session.cpuLoadAvg === 'number' ? { label: loadLbl, value: formatPercent(session.cpuLoadAvg) ?? '—' } : null,
   ].filter((row): row is StatRow => row !== null);
   if (gpuRows.length === 0 && cpuRows.length === 0) return null;
   return (

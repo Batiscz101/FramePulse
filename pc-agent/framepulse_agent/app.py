@@ -183,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         config.neon_url,
         config.neon_api_key,
         auth_url=config.neon_auth_url,
+        email=config.email,
+        password=config.password,
         timeout=config.request_timeout,
     )
     uploader = Uploader(client, config.outbox_dir, config.upload_chunk_size)
