@@ -197,3 +197,36 @@ grant usage, select on all sequences in schema public to anonymous, authenticate
 -- insert into public.games (name, process_name)
 -- values ('Cyberpunk 2077', 'Cyberpunk2077.exe')
 -- on conflict (process_name) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 4. Multi-user isolation (Neon Auth + Row-Level Security)
+-- ---------------------------------------------------------------------------
+alter table public.games add column if not exists user_id text default auth.user_id();
+alter table public.sessions add column if not exists user_id text default auth.user_id();
+alter table public.fps_samples add column if not exists user_id text default auth.user_id();
+alter table public.live_status add column if not exists user_id text default auth.user_id();
+alter table public.live_status alter column id set default auth.user_id();
+
+drop index if exists public.games_process_name_key;
+create unique index if not exists games_user_process_name_key on public.games (user_id, process_name);
+
+alter table public.games enable row level security;
+alter table public.sessions enable row level security;
+alter table public.fps_samples enable row level security;
+alter table public.live_status enable row level security;
+
+drop policy if exists "games_owner_policy" on public.games;
+create policy "games_owner_policy" on public.games for all to authenticated using (auth.user_id() = user_id) with check (auth.user_id() = user_id);
+
+drop policy if exists "sessions_owner_policy" on public.sessions;
+create policy "sessions_owner_policy" on public.sessions for all to authenticated using (auth.user_id() = user_id) with check (auth.user_id() = user_id);
+
+drop policy if exists "fps_samples_owner_policy" on public.fps_samples;
+create policy "fps_samples_owner_policy" on public.fps_samples for all to authenticated using (auth.user_id() = user_id) with check (auth.user_id() = user_id);
+
+drop policy if exists "live_status_owner_policy" on public.live_status;
+create policy "live_status_owner_policy" on public.live_status for all to authenticated using (auth.user_id() = user_id) with check (auth.user_id() = user_id);
+
+revoke all on public.games, public.sessions, public.fps_samples, public.live_status from anonymous;
+grant select, insert, update, delete on public.games, public.sessions, public.fps_samples, public.live_status to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
