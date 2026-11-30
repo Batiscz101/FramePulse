@@ -476,7 +476,8 @@ class SupabaseClient:
         """Inserts or updates the singleton `live_status` row (id = 'default')."""
         row = sanitize_row(LIVE_STATUS_COLUMNS, dict(row))
         live_id = self._current_user_id() or LIVE_STATUS_ID
-        row.setdefault("id", live_id)
+        row["id"] = live_id
+        row["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         updated = self._request(
             "PATCH",
             "/live_status",
@@ -504,25 +505,24 @@ class SupabaseClient:
 
     def _current_user_id(self) -> str | None:
         token = self._get_auth_token()
-        if not token:
-            return None
-        parts = token.split(".")
-        if len(parts) < 2:
+        if not token or token.count(".") < 2:
             return None
         try:
             import base64
-            pad = parts + "=" * ((4 - len(parts) % 4) % 4)
-            claims = json.loads(base64.urlsafe_b64decode(pad.encode("ascii")).decode("utf-8"))
+            _, payload_b64, *_ = token.split(".")
+            pad = payload_b64 + "=" * ((4 - len(payload_b64) % 4) % 4)
+            claims = _json.loads(base64.urlsafe_b64decode(pad.encode("ascii")).decode("utf-8"))
             sub = claims.get("sub")
             return str(sub).strip() if sub else None
         except Exception:
             return None
 
+
     def _fetch_email_jwt(self) -> str | None:
         if not self._auth_url or not self._email or not self._password:
             return None
         sign_url = f"{self._auth_url}/sign-in/email"
-        payload = json.dumps({"email": self._email, "password": self._password}).encode("utf-8")
+        payload = _json.dumps({"email": self._email, "password": self._password}).encode("utf-8")
         req = urllib.request.Request(
             sign_url,
             data=payload,

@@ -66,7 +66,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "upload_chunk_size": 500,
     "request_timeout_seconds": 20,
     # Additional process name lists (e.g. "mygame.exe").
-    "ignore_processes": [],
+    "ignore_processes": ["vex.exe"],
     "force_games": [],
     # Empty = %LOCALAPPDATA%\FramePulseAgent
     "data_dir": "",

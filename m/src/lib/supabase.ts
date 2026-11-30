@@ -393,7 +393,7 @@ export type LiveStatusRow = {
 
 export async function fetchLiveStatus(): Promise<LiveStatusRow | null> {
   const rows = await request<LiveStatusRow[]>('GET', '/live_status', {
-    params: { select: '*', id: 'eq.default' },
+    params: { select: '*', id: 'neq.default', order: 'updated_at.desc', limit: '1' },
   });
   return rows[0] ?? null;
 }
