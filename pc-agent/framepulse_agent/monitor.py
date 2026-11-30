@@ -24,6 +24,7 @@ from framepulse_agent.capture import (
     failure_from_exception,
 )
 from framepulse_agent.config import Config, normalize_exe
+from framepulse_agent.icons import icon_data_uri
 from framepulse_agent.detection import (
     GameCandidate,
     choose_candidate,
@@ -448,27 +449,39 @@ class GameAgent:
             metrics = active.aggregator.metrics()
             telemetry = active.telemetry.summary()
 
+            # [1.1.2] Ignore empty / too-short sessions and sessions without
+            # valid FPS or active rendering – nothing without data is saved.
             if (
-                not metrics.is_usable
+                not active.confirmed
+                or not metrics.is_usable
+                or metrics.frame_count < 1
+                or metrics.avg_fps <= 0
+                or metrics.duration_seconds <= 0
                 or metrics.total_seconds < self._config.min_session_seconds
             ):
                 LOG.info(
-                    "Session discarded (%s): %.1f s total, %.1f s measured, %s frames.",
+                    "Session discarded (%s): %.1f s total, %.1f s measured, %s frames, "
+                    "avg %.1f FPS, confirmed=%s.",
                     reason,
                     metrics.total_seconds,
                     metrics.duration_seconds,
                     metrics.frame_count,
+                    metrics.avg_fps,
+                    active.confirmed,
                 )
                 self._publish()
                 return
 
             name = derive_game_name(active.process_name, active.title)
+            # Real game icon extracted from the running executable (fallback: none).
+            icon = icon_data_uri(active.exe_path)
             record = build_record(
                 process_name=active.process_name,
                 name=name,
                 started_at=active.started_at,
                 metrics=metrics,
                 samples=active.aggregator.samples(),
+                icon=icon,
                 resolution=active.resolution,
                 display_mode=active.display_mode,
                 graphics_api=active.graphics_api,

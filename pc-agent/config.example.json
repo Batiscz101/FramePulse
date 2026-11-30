@@ -1,11 +1,11 @@
-{
+﻿{
   "neon_url": "https://neon.tech",
   "neon_api_key": "",
   "neon_auth_url": "",
   "presentmon_path": "tools/PresentMon.exe",
   "poll_interval_seconds": 2.0,
   "sample_interval_seconds": 2.0,
-  "min_session_seconds": 15,
+  "min_session_seconds": 30,
   "warmup_seconds": 5.0,
   "confirm_frames_seconds": 90,
   "stall_seconds": 600,
@@ -22,3 +22,4 @@
   "email": "",
   "password": ""
 }
+

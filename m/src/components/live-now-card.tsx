@@ -5,12 +5,9 @@ import { ChevronRight } from 'lucide-react-native';
 import type { LiveStatus } from '@/hooks/use-live-status';
 import { formatFps } from '@/lib/format';
 import { useI18n } from '@/lib/i18n-context';
+import { formatResolution, formatTempC, NO_VALUE } from '@/lib/session-display';
 import { tabularNums } from '@/lib/theme';
 import { useTheme } from '@/lib/theme-context';
-
-function formatTempC(value: number | null): string | null {
-  return value === null ? null : `${Math.round(value)}°C`;
-}
 
 type LiveNowCardProps = {
   status: LiveStatus;
@@ -46,7 +43,7 @@ export const LiveNowCard = memo(function LiveNowCard({ status, onOpenModal }: Li
   const gpuTemp = formatTempC(status.gpuTemp);
   const cpuTemp = formatTempC(status.cpuTemp);
   const detailParts = [
-    status.resolution,
+    formatResolution(status.resolution),
     status.graphicsApi,
     gpuTemp ? `${t('legendGpu')} ${gpuTemp}` : null,
     cpuTemp ? `${t('legendCpu')} ${cpuTemp}` : null,
@@ -93,11 +90,11 @@ export const LiveNowCard = memo(function LiveNowCard({ status, onOpenModal }: Li
         </View>
 
         <Text className="mt-1.5 text-[15px] font-semibold text-ink" numberOfLines={1}>
-          {status.gameName ?? '—'}
+          {status.gameName ?? NO_VALUE}
         </Text>
 
         <Text className="mt-0.5 text-[28px] font-bold leading-[32px] tracking-[-1px] text-ink" style={tabularNums}>
-          {status.currentFps !== null ? formatFps(status.currentFps, language) : '—'}
+          {status.currentFps !== null ? formatFps(status.currentFps, language) : NO_VALUE}
         </Text>
 
         {detailParts.length > 0 ? (

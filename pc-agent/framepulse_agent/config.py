@@ -26,7 +26,7 @@ LOG = logging.getLogger(__name__)
 PACKAGE_DIR = Path(__file__).resolve().parent
 BASE_DIR = PACKAGE_DIR.parent
 
-AGENT_VERSION = "1.2.0"
+AGENT_VERSION = "1.3.0"
 
 CONFIG_FILE = BASE_DIR / "config.json"
 
@@ -49,7 +49,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Length of one FPS graph point (seconds).
     "sample_interval_seconds": 2.0,
     # Shorter plays are not saved.
-    "min_session_seconds": 15,
+    "min_session_seconds": 30,
     # At the start of a play, loading is discarded (seconds).
     "warmup_seconds": 5.0,
     # When PresentMon captures no frame within this time, the process is not a game.
@@ -173,7 +173,7 @@ def _download_presentmon(target: Path) -> None:
     api_request = urllib.request.Request(
         "https://api.github.com/repos/GameTechDev/PresentMon/releases/latest",
         headers={
-            "User-Agent": "FramePulseAgent/1.2.0",
+            "User-Agent": "FramePulseAgent/1.3.0",
             "Accept": "application/vnd.github+json",
         },
     )
@@ -194,7 +194,7 @@ def _download_presentmon(target: Path) -> None:
         raise RuntimeError("No x64 console application in the latest PresentMon release.")
 
     tmp = target.with_suffix(".exe.tmp")
-    request = urllib.request.Request(url, headers={"User-Agent": "FramePulseAgent/1.2.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "FramePulseAgent/1.3.0"})
     with urllib.request.urlopen(request, timeout=120) as response, tmp.open("wb") as handle:
         shutil.copyfileobj(response, handle, length=64 * 1024)
     with tmp.open("rb") as handle:
@@ -372,7 +372,7 @@ def load_config(path: Path | None = None) -> Config:
         data_dir=data_dir,
         poll_interval=_number(merged, "poll_interval_seconds", 2.0, 0.5),
         sample_interval=_number(merged, "sample_interval_seconds", 2.0, 0.5),
-        min_session_seconds=_number(merged, "min_session_seconds", 15, 1),
+        min_session_seconds=_number(merged, "min_session_seconds", 30, 1),
         warmup_seconds=_number(merged, "warmup_seconds", 5.0, 0.0),
         confirm_frames_seconds=_number(merged, "confirm_frames_seconds", 90, 10),
         stall_seconds=_number(merged, "stall_seconds", 600, 30),

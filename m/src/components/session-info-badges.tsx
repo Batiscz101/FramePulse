@@ -6,6 +6,7 @@ import {
   formatGraphicsApi,
   formatResolution,
   gameSettingRows,
+  NO_VALUE,
   type GameSettingRow,
 } from '@/lib/session-display';
 import { tabularNums } from '@/lib/theme';
@@ -36,9 +37,9 @@ export function SessionInfoBadges({ session }: { session: GameSession }) {
   );
 
   const rows: BadgeRow[] = [
-    { label: t('badgeResolution'), value: formatResolution(session.resolution) ?? '—' },
-    { label: t('badgeDisplayMode'), value: formatDisplayMode(session.displayMode) ?? '—' },
-    { label: t('badgeGraphicsApi'), value: formatGraphicsApi(session.graphicsApi) ?? '—' },
+    { label: t('badgeResolution'), value: formatResolution(session.resolution) ?? NO_VALUE },
+    { label: t('badgeDisplayMode'), value: formatDisplayMode(session.displayMode) ?? NO_VALUE },
+    { label: t('badgeGraphicsApi'), value: formatGraphicsApi(session.graphicsApi) ?? NO_VALUE },
     ...settingRows.map((row) => ({ label: t(row.labelKey), value: row.value })),
   ];
 

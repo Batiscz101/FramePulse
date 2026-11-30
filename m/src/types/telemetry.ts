@@ -40,6 +40,10 @@ export type GameSession = {
   avgFps: number;
   minFps: number;
   maxFps: number;
+  /** Real 1% low from raw PresentMon frame times (`null` when not stored). */
+  low1pct?: number | null;
+  /** Real 0.1% low from raw PresentMon frame times (`null` when not stored). */
+  low01pct?: number | null;
   /** Game window resolution, e.g. `2560x1440` (`null` when unknown). */
   resolution?: string | null;
   /** `Fullscreen` / `Borderless` / `Windowed` (`null` when unknown). */
@@ -68,8 +72,10 @@ export type Game = {
   name: string;
   processName: string | null;
   createdAt: string;
-  /** Two-letter badge derived from the name. */
+  /** Two-letter badge derived from the name (fallback when no icon). */
   shortName: string;
+  /** Real game icon (PNG data URI or URL) extracted from the .exe, or null. */
+  iconUrl: string | null;
   /** Newest session first. */
   sessions: GameSession[];
 };
@@ -84,6 +90,8 @@ export type SessionRow = {
   avg_fps: number | string | null;
   min_fps: number | string | null;
   max_fps: number | string | null;
+  low_1pct?: number | string | null;
+  low_0_1pct?: number | string | null;
   duration_seconds: number | string | null;
   resolution?: string | null;
   display_mode?: string | null;
@@ -103,6 +111,8 @@ export type GameRow = {
   name: string;
   process_name: string | null;
   created_at: string;
+  /** Real game icon (PNG data URI or URL), null when unknown. */
+  icon?: string | null;
   sessions?: SessionRow[] | null;
 };
 
@@ -196,6 +206,8 @@ export function mapSession(row: SessionRow, gameId: string): GameSession {
     avgFps: toNumber(row.avg_fps),
     minFps: toNumber(row.min_fps),
     maxFps: toNumber(row.max_fps),
+    low1pct: toNullableNumber(row.low_1pct) ?? (toNumber(row.min_fps) || null),
+    low01pct: toNullableNumber(row.low_0_1pct),
     resolution: row.resolution ?? null,
     displayMode: row.display_mode ?? null,
     graphicsApi: row.graphics_api ?? null,
@@ -225,6 +237,7 @@ export function mapGame(row: GameRow): Game {
     processName: row.process_name,
     createdAt: row.created_at,
     shortName: shortNameFor(row.name),
+    iconUrl: (row.icon ?? '').trim() ? (row.icon as string).trim() : null,
     sessions,
   };
 }
@@ -281,9 +294,25 @@ export function downsampleSamples(samples: FpsSample[], maxPoints: number): FpsS
     });
   }
 
-  return reduced;
+  // Never lose extremes (and ends) when downsampling – no aggregation/extreme
+  // contradiction ([2.1.1]) and consistent downsampling ([3.1.1]).
+  const extra: FpsSample[] = [];
+  let minSample = samples[0];
+  let maxSample = samples[0];
+  for (const sample of samples) {
+    if (sample.fps < minSample.fps) minSample = sample;
+    if (sample.fps > maxSample.fps) maxSample = sample;
+  }
+  for (const sample of [samples[0], samples[samples.length - 1], minSample, maxSample]) {
+    if (!reduced.some((kept) => kept.offsetSeconds === Math.round(sample.offsetSeconds) && kept.fps === Math.round(sample.fps * 10) / 10)) {
+      extra.push(sample);
+    }
+  }
+
+  return [...reduced, ...extra].sort((left, right) => left.offsetSeconds - right.offsetSeconds);
 }
 
 export function durationMinutes(session: GameSession): number {
-  return Math.max(1, Math.round(session.durationSeconds / 60));
+  // [2.3.1] no artificial minimum – the same value feeds length + time range.
+  return Math.max(0, Math.round(session.durationSeconds / 60));
 }

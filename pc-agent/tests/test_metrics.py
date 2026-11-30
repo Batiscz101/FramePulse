@@ -122,6 +122,43 @@ class FrameAggregatorTests(unittest.TestCase):
         aggregator.finish()
         self.assertEqual(aggregator.samples(), [])
 
+    def test_one_percent_and_point_one_percent_lows_from_raw_frames(self) -> None:
+        """[1.2.2] Real 1% low and 0.1% low from measured PresentMon frametimes."""
+        aggregator = FrameAggregator(sample_seconds=60.0, warmup_seconds=0.0)
+        # 998 perfect 5 ms frames + 1 slow 50 ms + 1 very slow 100 ms frame.
+        for _ in range(998):
+            aggregator.add_frame(5.0)
+        aggregator.add_frame(50.0)
+        aggregator.add_frame(100.0)
+
+        metrics = aggregator.metrics()
+        self.assertEqual(metrics.frame_count, 1000)
+
+        # 1% low: mean of worst 1% frame times (10 frames incl. both slow ones).
+        # worst 10 = 9x5 + one slow... ordered reverse: 100,50,5,5,...; count=10.
+        ordered = sorted([100.0, 50.0] + [5.0] * 998, reverse=True)[:10]
+        expected_1 = 1000.0 / (sum(ordered) / len(ordered))
+        self.assertAlmostEqual(metrics.low_1pct, expected_1, places=3)
+        self.assertAlmostEqual(metrics.min_fps, expected_1, places=3)
+
+        # 0.1% low: mean of worst 0.1% frame times (at least one frame).
+        expected_01 = 1000.0 / 100.0  # the single worst frame (100 ms)
+        self.assertAlmostEqual(metrics.low_0_1pct, expected_01, places=3)
+        self.assertLess(metrics.low_0_1pct, metrics.low_1pct)
+        self.assertLess(metrics.low_1pct, metrics.avg_fps)
+
+        values = metrics.as_session_values()
+        self.assertEqual(values["low_1pct"], round(metrics.low_1pct, 2))
+        self.assertEqual(values["low_0_1pct"], round(metrics.low_0_1pct, 2))
+
+    def test_unusable_sessions_are_not_saved(self) -> None:
+        """[1.1.2] No valid FPS / active rendering -> not usable."""
+        aggregator = FrameAggregator(sample_seconds=1.0, warmup_seconds=0.0)
+        self.assertFalse(aggregator.metrics().is_usable)
+        for _ in range(100):
+            aggregator.add_frame(10.0)
+        self.assertTrue(aggregator.metrics().is_usable)
+
     def test_session_values_rounding(self) -> None:
         aggregator = FrameAggregator(sample_seconds=10.0, warmup_seconds=0.0)
         for _ in range(3):

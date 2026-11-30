@@ -1,9 +1,12 @@
 import { Text, View } from 'react-native';
-import { formatPercent, formatTempC } from '@/lib/session-display';
+
 import { useI18n } from '@/lib/i18n-context';
+import { formatPercent, formatTempC, NO_VALUE } from '@/lib/session-display';
 import { tabularNums } from '@/lib/theme';
 import type { GameSession } from '@/types/telemetry';
+
 type StatRow = { label: string; value: string };
+
 function TelemetryColumn({ title, rows }: { title: string; rows: StatRow[] }) {
   if (rows.length === 0) return null;
   return (
@@ -20,23 +23,25 @@ function TelemetryColumn({ title, rows }: { title: string; rows: StatRow[] }) {
     </View>
   );
 }
+
+/** [2.3.1] Unified hardware-telemetry block; same metric formatting as live view. */
 export function SessionTelemetry({ session }: { session: GameSession }) {
-  const { language, t } = useI18n();
-  const cs = language === 'cs';
-  const avgLbl = cs ? 'Teplota (průměr)' : 'Temp (avg)';
-  const maxLbl = cs ? 'Teplota (max)' : 'Temp (max)';
-  const loadLbl = cs ? 'Vytížení' : 'Load';
+  const { t } = useI18n();
+
   const gpuRows: StatRow[] = [
-    typeof session.gpuTempAvg === 'number' ? { label: avgLbl, value: formatTempC(session.gpuTempAvg) ?? '—' } : null,
-    typeof session.gpuTempMax === 'number' ? { label: maxLbl, value: formatTempC(session.gpuTempMax) ?? '—' } : null,
-    typeof session.gpuLoadAvg === 'number' ? { label: loadLbl, value: formatPercent(session.gpuLoadAvg) ?? '—' } : null,
+    typeof session.gpuTempAvg === 'number' ? { label: t('telemetryGpuTempAvg'), value: formatTempC(session.gpuTempAvg) ?? NO_VALUE } : null,
+    typeof session.gpuTempMax === 'number' ? { label: t('telemetryGpuTempMax'), value: formatTempC(session.gpuTempMax) ?? NO_VALUE } : null,
+    typeof session.gpuLoadAvg === 'number' ? { label: t('telemetryGpuLoad'), value: formatPercent(session.gpuLoadAvg) ?? NO_VALUE } : null,
   ].filter((row): row is StatRow => row !== null);
+
   const cpuRows: StatRow[] = [
-    typeof session.cpuTempAvg === 'number' ? { label: avgLbl, value: formatTempC(session.cpuTempAvg) ?? '—' } : null,
-    typeof session.cpuTempMax === 'number' ? { label: maxLbl, value: formatTempC(session.cpuTempMax) ?? '—' } : null,
-    typeof session.cpuLoadAvg === 'number' ? { label: loadLbl, value: formatPercent(session.cpuLoadAvg) ?? '—' } : null,
+    typeof session.cpuTempAvg === 'number' ? { label: t('telemetryCpuTempAvg'), value: formatTempC(session.cpuTempAvg) ?? NO_VALUE } : null,
+    typeof session.cpuTempMax === 'number' ? { label: t('telemetryCpuTempMax'), value: formatTempC(session.cpuTempMax) ?? NO_VALUE } : null,
+    typeof session.cpuLoadAvg === 'number' ? { label: t('telemetryCpuLoad'), value: formatPercent(session.cpuLoadAvg) ?? NO_VALUE } : null,
   ].filter((row): row is StatRow => row !== null);
+
   if (gpuRows.length === 0 && cpuRows.length === 0) return null;
+
   return (
     <View className="mt-5 rounded-2xl border border-hairline bg-surface px-4 py-3">
       <Text className="text-[10px] font-medium uppercase tracking-[1.2px] text-faint">{t('telemetryTitle')}</Text>

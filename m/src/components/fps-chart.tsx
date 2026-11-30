@@ -3,7 +3,7 @@ import { Text, useWindowDimensions, View } from 'react-native';
 import { LineChart, ruleTypes, type referenceConfigType } from 'react-native-gifted-charts';
 
 import { filterSamples, reduceSamples } from '@/lib/chart-data';
-import { formatTimeRange, toClock } from '@/lib/format';
+import { formatFps, formatTimeRange, toClock } from '@/lib/format';
 import { useI18n } from '@/lib/i18n-context';
 import { pointsCount } from '@/lib/i18n';
 import { tabularNums } from '@/lib/theme';
@@ -60,15 +60,19 @@ export const FpsChart = memo(function FpsChart({ session, samples }: FpsChartPro
   const axis = useMemo(() => buildAxis(validSamples), [validSamples]);
   const data = useMemo(() => validSamples.map((sample) => ({ value: sample.fps })), [validSamples]);
 
-  // The dashed "1% Low" reference line sits at the session's 1% low value.
-  const lowFpsPosition = session.minFps > 0 ? session.minFps : null;
+  // [2.1.2] The dashed "1% LOWS" reference line sits at the session's 1% low
+  // value AND shows the concrete number (same value as the summary / tooltip).
+  const low1Fps = session.low1pct ?? session.minFps;
+  const lowFpsPosition = low1Fps > 0 ? low1Fps : null;
+  const low1Label = lowFpsPosition !== null ? formatFps(lowFpsPosition, language) : null;
   const referenceConfig: referenceConfigType = {
     thickness: 1,
     color: colors.faint,
     type: ruleTypes.DASHED,
     dashWidth: 4,
     dashGap: 8,
-    labelText: t('lowFpsRef'),
+    labelText:
+      low1Label !== null ? `${t('lowFpsRef')} · ${low1Label} FPS` : t('lowFpsRef'),
     labelTextStyle: { color: colors.faint, fontSize: 10, ...tabularNums },
   };
 
@@ -200,7 +204,7 @@ export const FpsChart = memo(function FpsChart({ session, samples }: FpsChartPro
         </View>
         <Text className="text-[10px] text-faint" style={tabularNums}>
           {formatTimeRange(session.startedAt, durationMinutes(session))} ·{' '}
-          {pointsCount(language, samples.length)}
+          {pointsCount(language, validSamples.length)}
         </Text>
       </View>
     </View>

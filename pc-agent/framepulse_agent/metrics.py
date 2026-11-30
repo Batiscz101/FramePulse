@@ -1,7 +1,9 @@
 """Aggregating frame times into FPS samples and computing session metrics.
 
 Units: PresentMon provides frame times in milliseconds. All samples in the
-graph are 2-second averages (configurable), `min_fps` is the 1% low.
+graph are 2-second averages (configurable), `min_fps` is the 1% low. The
+1% low (`low_1pct`) and 0.1% low (`low_0_1pct`) are computed directly from
+measured PresentMon frame times, not just averages of time windows.
 """
 
 from __future__ import annotations
@@ -15,6 +17,25 @@ MAX_FRAME_MS = 10_000.0
 # The last unfinished sample is stored only if it has at least this much content.
 MIN_PARTIAL_SAMPLE_SECONDS = 0.25
 
+# A session is only saved when at least this many valid frames were rendered.
+MIN_SESSION_FRAMES = 1
+
+
+def low_fps(frame_times: list[float], fraction: float) -> float:
+    """Percentile low FPS from raw frame times.
+
+    The mean of the worst `fraction` of frame times converted back to FPS
+    (1% low: fraction=0.01, 0.1% low: fraction=0.001). This uses measured
+    PresentMon frame times, NOT averages of time windows. At least one frame
+    is always included.
+    """
+    ordered = sorted((t for t in frame_times if t > 0), reverse=True)
+    if not ordered:
+        return 0.0
+    count = max(1, int(round(len(ordered) * fraction)))
+    worst = ordered[:count]
+    return 1000.0 / (sum(worst) / len(worst))
+
 
 @dataclass(frozen=True)
 class FpsMetrics:
@@ -26,10 +47,22 @@ class FpsMetrics:
     sample_count: int
     # The total duration including warmup – used for the minimum session length.
     total_seconds: float = 0.0
+    # Real 1% low computed from raw PresentMon frame times (== min_fps).
+    low_1pct: float = 0.0
+    # Real 0.1% low computed from raw PresentMon frame times.
+    low_0_1pct: float = 0.0
 
     @property
     def is_usable(self) -> bool:
-        return self.frame_count > 0 and self.duration_seconds > 0
+        """A session is usable only with valid FPS and active rendering."""
+        return (
+            self.frame_count >= MIN_SESSION_FRAMES
+            and self.duration_seconds > 0
+            and self.total_seconds > 0
+            and self.avg_fps > 0
+            and self.min_fps > 0
+            and self.max_fps > 0
+        )
 
     def as_session_values(self) -> dict[str, float | int]:
         return {
@@ -37,6 +70,8 @@ class FpsMetrics:
             "min_fps": round(self.min_fps, 2),
             "max_fps": round(self.max_fps, 2),
             "duration_seconds": int(round(self.duration_seconds)),
+            "low_1pct": round(self.low_1pct, 2),
+            "low_0_1pct": round(self.low_0_1pct, 2),
         }
 
 
@@ -172,10 +207,12 @@ class FrameAggregator:
 
         avg_fps = frame_count / measured_seconds
 
-        # 1% low = the mean of the worst 1 % of frame times converted back to FPS.
-        worst_count = max(1, int(round(frame_count * 0.01)))
-        worst = sorted(frame_times, reverse=True)[:worst_count]
-        min_fps = 1000.0 / (sum(worst) / len(worst))
+        # Real 1% low and 0.1% low computed directly from measured frame times
+        # (PresentMon), not just from averages of time windows.
+        low_1pct = low_fps(frame_times, 0.01)
+        low_0_1pct = low_fps(frame_times, 0.001)
+        # Keep `min_fps` as the 1% low for database backward compatibility.
+        min_fps = low_1pct
 
         max_fps = max((sample.fps for sample in samples), default=avg_fps)
 
@@ -187,6 +224,8 @@ class FrameAggregator:
             frame_count=frame_count,
             sample_count=len(samples),
             total_seconds=total_seconds,
+            low_1pct=low_1pct,
+            low_0_1pct=low_0_1pct,
         )
 
     # -- internal -------------------------------------------------------------

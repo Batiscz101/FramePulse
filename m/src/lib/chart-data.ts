@@ -3,7 +3,7 @@ import type { FpsSample } from '@/types/telemetry';
 import { downsampleSamples } from '@/types/telemetry';
 
 /** Max points rendered per chart (PresentMon sessions can have thousands). */
-export const CHART_MAX_POINTS = 70;
+export const CHART_MAX_POINTS = 100;
 
 /**
  * Keeps the points where `key` has a usable value. Charts pass the filtered

@@ -24,14 +24,17 @@ import { TemperatureChart } from '@/components/temperature-chart';
 import { useGame } from '@/hooks/use-game';
 import { useSessionSamples } from '@/hooks/use-session-samples';
 import {
-  formatDuration,
+  formatDurationSeconds,
   formatFps,
+  formatProcessName,
   formatSignedFps,
   formatTimeRange,
   formatLongDate,
 } from '@/lib/format';
 import { daysCount, sessionsCount } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n-context';
+import { hasValidFps } from '@/lib/session-display';
+import { sessionFpsStats } from '@/lib/session-stats';
 import { tabularNums } from '@/lib/theme';
 import { useTheme } from '@/lib/theme-context';
 import { durationMinutes } from '@/types/telemetry';
@@ -172,7 +175,13 @@ export default function GameDetailScreen() {
     );
   }
 
-  const delta = session && olderSession ? session.avgFps - olderSession.avgFps : undefined;
+  const delta =
+    session && olderSession && hasValidFps(session) && hasValidFps(olderSession)
+      ? session.avgFps - olderSession.avgFps
+      : undefined;
+
+  // [2.1.1] one source of truth for avg/min/max + lows across card, chart, footer.
+  const fpsStats = session ? sessionFpsStats(session, samples) : null;
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-canvas">
@@ -205,7 +214,8 @@ export default function GameDetailScreen() {
               {game.name}
             </Text>
             <Text className="mt-0.5 text-[11px] text-faint" numberOfLines={1}>
-              {game.processName ?? t('manualGame')} · {sessionsCount(language, sessions.length)}
+              {game.processName ? formatProcessName(game.processName) : t('manualGame')} ·{' '}
+            {sessionsCount(language, sessions.length)}
             </Text>
             {offline ? (
               <View className="mt-1.5">
@@ -289,7 +299,7 @@ export default function GameDetailScreen() {
                         adjustsFontSizeToFit
                         numberOfLines={1}
                       >
-                        {formatFps(session.avgFps, language)}
+                        {fpsStats ? formatFps(fpsStats.avgFps, language) : formatFps(session.avgFps, language)}
                       </Text>
                       <Text className="mb-2.5 ml-1.5 text-[12px] font-medium text-faint">FPS</Text>
                     </View>
@@ -297,9 +307,9 @@ export default function GameDetailScreen() {
                     <View className="w-px self-stretch bg-hairline" />
 
                     <View className="w-[100px] justify-between pl-4">
-                      <Metric label={t('minLabel')} value={session.minFps} />
+                      <Metric label={t('minLabel')} value={fpsStats?.minFps ?? session.minFps} />
                       <View className="my-3 h-px bg-hairline" />
-                      <Metric label={t('maxLabel')} value={session.maxFps} />
+                      <Metric label={t('maxLabel')} value={fpsStats?.maxFps ?? session.maxFps} />
                     </View>
                   </View>
 
@@ -309,7 +319,7 @@ export default function GameDetailScreen() {
                       {formatTimeRange(session.startedAt, durationMinutes(session))}
                     </Text>
                     <Text className="mt-0.5 text-[11px] text-faint" style={tabularNums}>
-                      {formatDuration(durationMinutes(session))}
+                      {formatDurationSeconds(session.durationSeconds)}
                       {delta !== undefined
                         ? ` · ${formatSignedFps(delta, language)} ${t('previousSession')}`
                         : ''}

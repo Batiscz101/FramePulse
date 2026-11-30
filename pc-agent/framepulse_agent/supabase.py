@@ -133,7 +133,7 @@ INTEGER_COLUMNS = frozenset({"duration_seconds", "timestamp_offset"})
 # columns are parsed, anything not numeric is dropped instead of failing the request.
 NUMERIC_COLUMNS = frozenset({
     "current_fps", "gpu_temp", "cpu_temp", "gpu_load", "cpu_load",
-    "avg_fps", "min_fps", "max_fps",
+    "avg_fps", "min_fps", "max_fps", "low_1pct", "low_0_1pct",
     "gpu_temp_avg", "gpu_temp_max", "gpu_load_avg", "cpu_temp_avg", "cpu_temp_max", "cpu_load_avg",
     "fps",
 })
@@ -146,6 +146,7 @@ LIVE_STATUS_COLUMNS = frozenset({
 
 SESSIONS_COLUMNS = frozenset({
     "id", "game_id", "played_at", "avg_fps", "min_fps", "max_fps",
+    "low_1pct", "low_0_1pct",
     "duration_seconds", "resolution", "display_mode", "graphics_api",
     "game_settings", "note", "gpu_temp_avg", "gpu_temp_max", "gpu_load_avg",
     "cpu_temp_avg", "cpu_temp_max", "cpu_load_avg",
@@ -354,7 +355,7 @@ class SupabaseClient:
             "GET",
             "/games",
             params={
-                "select": "id,name,process_name",
+                "select": "id,name,process_name,icon",
                 "process_name": f"eq.{process_name}",
                 "limit": "1",
             },
@@ -364,11 +365,17 @@ class SupabaseClient:
         return None
 
     def create_game(
-        self, name: str, process_name: str, game_id: str | None = None
+        self,
+        name: str,
+        process_name: str,
+        game_id: str | None = None,
+        icon: str | None = None,
     ) -> dict[str, Any] | None:
         body: dict[str, Any] = {"name": name, "process_name": process_name}
         if game_id:
             body["id"] = game_id
+        if icon:
+            body["icon"] = icon
 
         try:
             rows = self._request(
@@ -408,6 +415,8 @@ class SupabaseClient:
         cpu_temp_avg: float | None = None,
         cpu_temp_max: float | None = None,
         cpu_load_avg: float | None = None,
+        low_1pct: float | None = None,
+        low_0_1pct: float | None = None,
     ) -> None:
         row: dict[str, Any] = {
             "id": session_id,
@@ -418,6 +427,10 @@ class SupabaseClient:
             "max_fps": max_fps,
             "duration_seconds": duration_seconds,
         }
+        if low_1pct is not None:
+            row["low_1pct"] = low_1pct
+        if low_0_1pct is not None:
+            row["low_0_1pct"] = low_0_1pct
         if resolution is not None:
             row["resolution"] = resolution
         if display_mode is not None:
@@ -447,6 +460,10 @@ class SupabaseClient:
                 LOG.debug("Session %s already exists, continuing with samples.", session_id)
                 return
             raise
+
+    def update_game_icon(self, game_id: str, icon: str) -> None:
+        """Stores the icon extracted from the game executable on the game row."""
+        self._request("PATCH", "/games", params={"id": f"eq.{game_id}"}, json={"icon": icon})
 
     def upsert_live_status(self, row: dict[str, Any]) -> None:
         """Inserts or updates the singleton `live_status` row (id = 'default')."""
@@ -503,7 +520,7 @@ class SupabaseClient:
             sign_url,
             data=payload,
             method="POST",
-            headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.2.0"},
+            headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.3.0"},
         )
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as response:
@@ -532,7 +549,7 @@ class SupabaseClient:
             method="GET",
             headers={
                 "Accept": "application/json",
-                "User-Agent": "FramePulseAgent/1.2.0",
+                "User-Agent": "FramePulseAgent/1.3.0",
             },
         )
         try:

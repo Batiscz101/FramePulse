@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Repository contains two components: `mobile-app/` (Expo app) and `pc-agent/` (Windows 11 Python agent with a system-tray icon).
+Repository contains two components: `m/` (Expo app) and `pc-agent/` (Windows 11 Python agent with a system-tray icon).
 
 ## Commands
 
-From `mobile-app/` (npm, no Bun lockfile):
+From `m/` (npm, no Bun lockfile):
 
 ```bash
 npm install          # install dependencies
@@ -32,14 +32,14 @@ From `pc-agent/` (after `setup.bat` creates `.venv` and installs dependencies):
 Two decoupled components communicating through **Supabase**:
 
 1. **`pc-agent/`** — Windows 11 headless background service (Python + PresentMon). Tracks active game name, date, Min/Avg/Max FPS, and FPS time-series data, then uploads records to Supabase.
-2. **`mobile-app/`** — React Native (Expo) + TypeScript + NativeWind + `react-native-gifted-charts`. Displays telemetry synced from Supabase.
+2. **`m/`** — React Native (Expo) + TypeScript + NativeWind + `react-native-gifted-charts`. Displays telemetry synced from Supabase.
 
 ## `pc-agent` Constraints (Windows 11)
 
 - **Headless execution:** Must run completely in the background with no console window (e.g., `pythonw` / Windows service / hidden process) and minimal CPU/GPU overhead so it does not skew frame-time measurements.
 - **PresentMon permissions:** ETW capture requires either elevated **Administrator** privileges or the user account to belong to the **`Performance Log Users`** Windows group. Account for permission errors cleanly rather than failing silently.
 
-## `mobile-app` UI & Charting Rules
+## `m` UI & Charting Rules
 
 - **Charting:** NEVER hand-roll raw SVG charts from scratch. Always use `react-native-gifted-charts`.
 - **Visual aesthetic:** Strict minimalist dark theme inspired by Apple Health, Whoop, and Linear:

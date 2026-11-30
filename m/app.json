@@ -2,7 +2,7 @@
   "expo": {
     "name": "FramePulse",
     "slug": "framepulse",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "scheme": "framepulse",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.framepulse.app",
-      "versionCode": "3",
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#09090B",
         "foregroundImage": "./assets/android-icon-foreground.png",

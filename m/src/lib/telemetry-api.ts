@@ -20,10 +20,10 @@ import {
 
 /** Columns needed by the list and the detail screen (samples are loaded lazily). */
 const GAME_SELECT =
-  'id, name, process_name, created_at, sessions(id, played_at, avg_fps, min_fps, max_fps, duration_seconds, resolution, display_mode, graphics_api, game_settings, note, gpu_temp_avg, gpu_temp_max, gpu_load_avg, cpu_temp_avg, cpu_temp_max, cpu_load_avg)';
+  'id, name, process_name, created_at, icon, sessions(id, played_at, avg_fps, min_fps, max_fps, low_1pct, low_0_1pct, duration_seconds, resolution, display_mode, graphics_api, game_settings, note, gpu_temp_avg, gpu_temp_max, gpu_load_avg, cpu_temp_avg, cpu_temp_max, cpu_load_avg)';
 
 /** PresentMon sessions can have thousands of samples; the chart never needs more. */
-const MAX_CHART_POINTS = 75;
+const MAX_CHART_POINTS = 100;
 
 export function describeError(error: unknown, language: Language = DEFAULT_LANGUAGE): string {
   const message = error instanceof Error ? error.message : String(error ?? '');
@@ -92,7 +92,7 @@ export async function createGame({ name, processName }: CreateGameInput): Promis
 
   const row = await insertGame(
     { name: trimmedName, process_name: trimmedProcess.length > 0 ? trimmedProcess : null },
-    'id, name, process_name, created_at',
+    'id, name, process_name, created_at, icon',
   );
 
   return mapGame(row);
@@ -116,6 +116,8 @@ export async function fetchSessionSamples(sessionId: string): Promise<FpsSample[
   const mapped = rows.map(mapSample).sort((left, right) => left.offsetSeconds - right.offsetSeconds);
   return downsampleSamples(mapped, MAX_CHART_POINTS);
 }
+
+export { MAX_CHART_POINTS };
 
 export async function fetchLiveStatus(): Promise<LiveStatusRow | null> {
   return fetchLiveStatusRow();

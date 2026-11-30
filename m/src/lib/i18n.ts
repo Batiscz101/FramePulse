@@ -60,6 +60,10 @@ const en = {
   cardNoDataA11y: '{name}, no data yet',
   lastPlayed: 'last played {date}',
   noDataYet: 'no data yet',
+  /* [2.2.3] unified states: no valid FPS + demo/test executables */
+  noFps: 'no valid FPS',
+  noFpsShort: 'no FPS',
+  demoTestBadge: 'Demo / test',
 
   /* Game detail */
   loadingGame: 'Loading game…',
@@ -80,12 +84,12 @@ const en = {
   noSamplesTitle: 'No FPS samples',
   noSamplesBody: 'No chart data is stored for this session.',
   chartFootnote:
-    'Data captured by PresentMon. The chart shows average FPS over short intervals of the session.',
+    'Data captured by PresentMon. Summary (avg, min, max, 1% low) is computed from raw frame times; the chart shows short-interval FPS samples (downsampled, minimum preserved).',
   chartTitle: 'FPS over time',
   chartHint: 'Drag to inspect',
   fpsChartNote:
-    'The curve follows seconds, while Min FPS in the summary is the absolute minimum of individual frames.',
-  lowFpsRef: '1% Low',
+    'Summary (avg, min, max), the 1% low line and this footer use the same session data; the curve shows short-interval FPS samples (downsampled, minimum preserved).',
+  lowFpsRef: '1% LOWS',
 
   /* Game form */
   addGameHint: 'The name appears in the app; the process lets the pc-agent recognize the game.',
@@ -97,7 +101,7 @@ const en = {
   processName: 'Process name',
 
   /* Live status ("Právě hraji") */
-  liveNow: 'Právě hraji',
+  liveNow: 'Now playing',
   liveSessionTitle: 'Live Telemetry',
   liveSessionDuration: 'Play duration',
   viewGameHistory: 'View Game History',
@@ -131,7 +135,7 @@ const en = {
 
   /* Session compare */
   compareSessions: 'Compare sessions',
-  compareTitle: 'Relace A vs. Relace B',
+  compareTitle: 'Session A vs. Session B',
   comparePickA: 'Tap to select session A',
   comparePickB: 'Tap to select session B',
   compareClose: 'Close',
@@ -206,6 +210,9 @@ const cs: Record<TranslationKey, string> = {
   cardNoDataA11y: '{name}, zatím žádná data',
   lastPlayed: 'naposledy {date}',
   noDataYet: 'zatím žádná data',
+  noFps: 'žádné platné FPS',
+  noFpsShort: 'bez FPS',
+  demoTestBadge: 'Demo / test',
 
   loadingGame: 'Načítám hru…',
   gameNotFound: 'Hra nenalezena',
@@ -225,12 +232,12 @@ const cs: Record<TranslationKey, string> = {
   noSamplesTitle: 'Žádné vzorky FPS',
   noSamplesBody: 'Pro tuto seanci nejsou uložená žádná data průběhu.',
   chartFootnote:
-    'Data zachycená přes PresentMon. Graf zobrazuje průměr FPS v kratších úsecích seance.',
+    'Data zachycená přes PresentMon. Souhrn (průměr, min, max, 1% low) vychází z raw snímků; graf zobrazuje průměr FPS v kratších úsecích (downsampled, zachování minima).',
   chartTitle: 'Průběh FPS',
   chartHint: 'Přejeďte prstem',
   fpsChartNote:
-    'Křivka zobrazuje průběh po sekundách, zatímco Min FPS v souhrnu je absolutní minimum jednotlivého snímku.',
-  lowFpsRef: '1% Lows',
+    'Souhrn (průměr, min, max), čárkovaná 1% low čára i tato patička vycházejí ze stejných dat seance; křivka zobrazuje průměr FPS v kratších úsecích (downsampled, zachování minima).',
+  lowFpsRef: '1% LOWS',
 
   addGameHint: 'Název se zobrazí v aplikaci, proces slouží pc-agentovi k rozpoznání hry.',
   renameGameHint: 'Změna se uloží do databáze a projeví se i na ostatních zařízeních.',

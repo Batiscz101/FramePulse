@@ -60,8 +60,10 @@ class FakeLiveClient:
     def find_game(self, process_name):
         return self.games.get(process_name)
 
-    def create_game(self, name, process_name):
+    def create_game(self, name, process_name, icon=None):
         row = {"id": "00000000-0000-0000-0000-000000000000", "name": name, "process_name": process_name}
+        if icon:
+            row["icon"] = icon
         self.games[process_name] = row
         return row
 
@@ -240,6 +242,7 @@ class AgentLiveStatusTests(unittest.TestCase):
         active = make_active(self.agent)
         for _ in range(110):
             active.aggregator.add_frame(50.0)
+        active.confirmed = True
         self.agent._active = active
         self.agent._state = STATE_CAPTURING
 
@@ -271,6 +274,25 @@ class AgentLiveStatusTests(unittest.TestCase):
             self.agent._run()
         idle.assert_called_once()
 
+    def test_empty_or_invalid_fps_sessions_are_discarded(self) -> None:
+        """[1.1.2] Nothing without data / valid FPS is saved."""
+        # Too short / no frames at all.
+        active = make_active(self.agent)
+        active.confirmed = True
+        self.agent._active = active
+        self.agent._state = STATE_CAPTURING
+        self.agent._finish_active("test", try_upload=False)
+        self.assertEqual(len(self.uploader.saved), 0)
+
+        # Frames but never confirmed active rendering.
+        active = make_active(self.agent)
+        for _ in range(200):
+            active.aggregator.add_frame(50.0)
+        self.agent._active = active
+        self.agent._state = STATE_CAPTURING
+        self.agent._finish_active("test", try_upload=False)
+        self.assertEqual(len(self.uploader.saved), 0)
+
     def test_finish_active_calls_idle_when_session_too_short(self) -> None:
         active = make_active(self.agent)
         self.agent._active = active
@@ -286,6 +308,7 @@ class AgentLiveStatusTests(unittest.TestCase):
         active = make_active(self.agent)
         for _ in range(110):
             active.aggregator.add_frame(50.0)
+        active.confirmed = True
         self.agent._active = active
         self.agent._state = STATE_CAPTURING
 

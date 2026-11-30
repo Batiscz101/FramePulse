@@ -1,0 +1,51 @@
+# Release notes changelog configuration (GitHub "generate release notes").
+# Keeps changelog/release wording consistent with CHANGELOG.md.
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - duplicate
+      - invalid
+      - wontfix
+    authors:
+      - dependabot
+      - github-actions
+  categories:
+    - title: Breaking changes
+      labels:
+        - breaking-change
+        - breaking
+    - title: Windows agent (pc-agent)
+      labels:
+        - pc-agent
+        - agent
+        - windows
+        - presentmon
+    - title: Mobile app (m)
+      labels:
+        - mobile
+        - app
+        - m
+        - expo
+        - react-native
+        - ui
+    - title: Backend & database (neon)
+      labels:
+        - neon
+        - database
+        - schema
+        - backend
+        - sql
+    - title: Docs & releases
+      labels:
+        - documentation
+        - docs
+        - release
+        - ci
+    - title: Fixed
+      labels:
+        - bug
+        - fix
+    - title: Other changes
+      labels:
+        - "*"

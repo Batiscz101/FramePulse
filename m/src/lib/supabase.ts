@@ -338,8 +338,23 @@ export async function updateSessionNote(sessionId: string, note: string | null):
 /** PresentMon sessions can have thousands of samples; the chart never needs more. */
 const SAMPLE_PAGE_SIZE = 1000;
 const SAMPLE_PAGE_LIMIT = 50;
+/** Backend downsampling target (Neon RPC `fps_samples_downsampled`, task 3.1.1). */
+const CHART_MAX_POINTS = 100;
 
 export async function fetchSessionSamples(sessionId: string): Promise<SampleRow[]> {
+  // Prefer backend downsampling to ~100 points for fast loading/rendering;
+  // fall back to fetching everything when the RPC is not available.
+  try {
+    const downsampled = await request<SampleRow[]>('POST', '/rpc/fps_samples_downsampled', {
+      body: { p_session_id: sessionId, p_max_points: CHART_MAX_POINTS },
+    });
+    if (Array.isArray(downsampled)) {
+      return downsampled;
+    }
+  } catch {
+    // RPC missing / not deployed – fall back to paging the raw table.
+  }
+
   const rows: SampleRow[] = [];
 
   for (let offset = 0; offset < SAMPLE_PAGE_LIMIT * SAMPLE_PAGE_SIZE; offset += SAMPLE_PAGE_SIZE) {

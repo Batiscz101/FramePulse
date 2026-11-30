@@ -40,6 +40,11 @@ class SessionRecord:
     cpu_temp_avg: float | None = None
     cpu_temp_max: float | None = None
     cpu_load_avg: float | None = None
+    # Real 1% low / 0.1% low computed from raw PresentMon frame times (v1.3.0).
+    low_1pct: float | None = None
+    low_0_1pct: float | None = None
+    # Game icon extracted from the .exe (PNG data URI, v1.3.0).
+    icon: str | None = None
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, ensure_ascii=False)
@@ -66,6 +71,9 @@ class SessionRecord:
             cpu_temp_avg=data.get("cpu_temp_avg"),
             cpu_temp_max=data.get("cpu_temp_max"),
             cpu_load_avg=data.get("cpu_load_avg"),
+            low_1pct=data.get("low_1pct"),
+            low_0_1pct=data.get("low_0_1pct"),
+            icon=data.get("icon"),
         )
 
 
@@ -88,8 +96,9 @@ def build_record(
     gpu_temp_max: float | None = None,
     gpu_load_avg: float | None = None,
     cpu_temp_avg: float | None = None,
-        cpu_temp_max: float | None = None,
+    cpu_temp_max: float | None = None,
     cpu_load_avg: float | None = None,
+    icon: str | None = None,
 ) -> SessionRecord:
     """Converts measured data to a row for `sessions` + bodies for `fps_samples`."""
     played_at = started_at.astimezone(timezone.utc).isoformat(timespec="seconds")
@@ -103,6 +112,9 @@ def build_record(
         min_fps=float(values["min_fps"]),
         max_fps=float(values["max_fps"]),
         duration_seconds=int(values["duration_seconds"]),
+        low_1pct=float(values.get("low_1pct", values["min_fps"])),
+        low_0_1pct=float(values.get("low_0_1pct", 0.0)),
+        icon=icon,
         samples=[
             {
                 "timestamp_offset": int(round(float(sample.offset))),
@@ -122,7 +134,7 @@ def build_record(
         gpu_temp_max=gpu_temp_max,
         gpu_load_avg=gpu_load_avg,
         cpu_temp_avg=cpu_temp_avg,
-            cpu_temp_max=cpu_temp_max,
+        cpu_temp_max=cpu_temp_max,
         cpu_load_avg=cpu_load_avg,
     )
 
@@ -236,11 +248,19 @@ class Uploader:
         game = self._client.find_game(record.process_name)
 
         if game is None:
-            created = self._client.create_game(record.name, record.process_name)
+            created = self._client.create_game(
+                record.name, record.process_name, icon=record.icon
+            )
             if created is None:
                 game = self._client.find_game(record.process_name)
             else:
                 game = created
+        elif record.icon and not (game.get("icon") or ""):
+            # Backfill the real game icon onto an existing game row.
+            try:
+                self._client.update_game_icon(str(game["id"]), record.icon)
+            except SupabaseError as exc:
+                LOG.debug("Could not update game icon: %s", exc)
 
         if not game or not game.get("id"):
             raise SupabaseError(
@@ -263,6 +283,8 @@ class Uploader:
             min_fps=round(record.min_fps, 2),
             max_fps=round(record.max_fps, 2),
             duration_seconds=int(record.duration_seconds),
+            low_1pct=None if record.low_1pct is None else round(record.low_1pct, 2),
+            low_0_1pct=None if record.low_0_1pct is None else round(record.low_0_1pct, 2),
             resolution=record.resolution,
             display_mode=record.display_mode,
             graphics_api=record.graphics_api,

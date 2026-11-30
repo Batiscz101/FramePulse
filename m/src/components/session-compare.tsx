@@ -14,6 +14,7 @@ import {
   formatResolution,
   formatTempC,
   gameSettingRows,
+  hasValidFps,
 } from '@/lib/session-display';
 import { computeSessionStats, diffColor, formatDiff, type SessionStats } from '@/lib/session-stats';
 import { tabularNums, type ThemePalette } from '@/lib/theme';
@@ -299,8 +300,11 @@ export function SessionCompareModal({ game, onClose }: Props) {
     }
   };
 
-  const statsA = sessionA ? computeSessionStats(sessionA, samplesA) : null;
-  const statsB = sessionB ? computeSessionStats(sessionB, samplesB) : null;
+  // [2.2.3] sessions without valid FPS compare as empty, not as 0.
+  const statsA =
+    sessionA && hasValidFps(sessionA) ? computeSessionStats(sessionA, samplesA) : null;
+  const statsB =
+    sessionB && hasValidFps(sessionB) ? computeSessionStats(sessionB, samplesB) : null;
   const metrics =
     comparing && statsA && statsB ? buildMetricsRows(t, colors, language, statsA, statsB) : [];
   const settingsRows = comparing ? buildSettingsRows(t, sessionA, sessionB) : [];

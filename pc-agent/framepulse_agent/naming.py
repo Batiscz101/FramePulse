@@ -40,6 +40,24 @@ _TITLE_SUFFIX_PATTERN = re.compile(
 # Brackets with technical details: "(x64)", "[1.6.1]", "(DX12)".
 _TRAILING_BRACKETS = re.compile(r"\s*[\(\[\{][^\)\]\}]{0,24}[\)\]\}]\s*$")
 
+# Wildcard / marketing marks that never belong to a game name
+# (e.g. "Minecraft* 1.21.11" -> "Minecraft 1.21.11").
+_MARK_CHARS = re.compile(r"[\*★✩✪☆™®©℠]+")
+
+# Trailing edition / status tags after a separator, e.g. "Game – Demo",
+# "Game (Beta)", "Game [Benchmark]", "Game - Trial".
+_TRAILING_TAGS = re.compile(
+    r"\s*(?:[-–—:_|]\s*|\(\s*|\[\s*|\{\s*|\s+)"
+    r"(?:demo|trial|benchmark|beta|alpha|test(?:ing)?|preview|playtest|prototype|"
+    r"retail|standard edition|complete edition|goty|definitive edition|"
+    r"remastered|remake|enhanced edition|anniversary edition|free trial)"
+    r"\s*\)?\s*\]?\s*\}?\s*$",
+    re.IGNORECASE,
+)
+
+# Leftover separators at either end once marks/tags are removed.
+_EDGE_SEPARATORS = re.compile(r"^[\s\-–—:_|•·\*]+|[\s\-–—:_|•·\*]+$")
+
 _TECH_BRACKET = re.compile(
     r"\d|dx\d*|vulkan|opengl|x64|x86|win64|win32|windowed|fullscreen|version|verze|v\d",
     re.IGNORECASE,
@@ -55,17 +73,29 @@ _SPACES = re.compile(r"\s+")
 MAX_TITLE_LENGTH = 64
 
 
+def clean_name_segments(text: str) -> str:
+    """Removes wildcards/marks, collapses whitespace and trims separators.
+
+    `"Minecraft*  1.21.11 "` -> `"Minecraft 1.21.11"`.
+    """
+    cleaned = _MARK_CHARS.sub("", str(text))
+    cleaned = _SPACES.sub(" ", cleaned)
+    cleaned = _EDGE_SEPARATORS.sub("", cleaned).strip()
+    return _SPACES.sub(" ", cleaned)
+
+
 def pretty_process_name(exe: str) -> str:
     """`Cyberpunk2077.exe` -> `Cyberpunk 2077`.
 
     Handles common Unreal Engine suffixes (`-Win64-Shipping`) and camelCase
     (`DOOMEternal` -> `DOOM Eternal`).
     """
-    base = str(exe).strip().strip('"')
+    base = str(exe).strip().strip('"').strip("'")
     base = re.split(r"[\\/]", base)[-1]
     if base.lower().endswith(".exe"):
         base = base[:-4]
 
+    base = _MARK_CHARS.sub("", base)
     base = _EXE_SUFFIX_PATTERN.sub("", base)
     base = _ACRONYM_LOWER.sub(" ", base)
     base = _CAMEL_LOWER_UPPER.sub(" ", base)
@@ -83,7 +113,7 @@ def pretty_process_name(exe: str) -> str:
         else:
             words.append(word)
 
-    return " ".join(words)
+    return clean_name_segments(" ".join(words))
 
 
 def clean_window_title(title: str | None) -> str | None:
@@ -91,7 +121,8 @@ def clean_window_title(title: str | None) -> str | None:
     if not title:
         return None
 
-    cleaned = title.strip().strip('"').strip()
+    cleaned = title.strip().strip('"').strip("'").strip()
+    cleaned = _MARK_CHARS.sub("", cleaned)
     cleaned = _TITLE_SUFFIX_PATTERN.sub("", cleaned)
 
     # Remove technical brackets at the end (up to 2×), but not a meaningful subtitle.
@@ -101,7 +132,14 @@ def clean_window_title(title: str | None) -> str | None:
             break
         cleaned = cleaned[: match.start()].strip()
 
-    cleaned = _SPACES.sub(" ", cleaned).strip(" -–—:•·|")
+    # Remove trailing edition/status tags ("Demo", "Beta", "Benchmark"...).
+    for _ in range(2):
+        stripped = _TRAILING_TAGS.sub("", cleaned).strip()
+        if stripped == cleaned:
+            break
+        cleaned = stripped
+
+    cleaned = clean_name_segments(cleaned)
 
     if len(cleaned) < 2 or len(cleaned) > MAX_TITLE_LENGTH:
         return None

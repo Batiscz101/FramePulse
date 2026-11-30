@@ -68,5 +68,37 @@ class DeriveGameNameTests(unittest.TestCase):
         self.assertEqual(derive_game_name("", None), "Unknown game")
 
 
+class CleanNameTests(unittest.TestCase):
+    """[1.1.1] Window titles and process names are cleaned before saving."""
+
+    def test_removes_asterisks(self) -> None:
+        # "Minecraft* 1.21.11" -> no asterisk in the database name.
+        self.assertEqual(clean_window_title("Minecraft* 1.21.11"), "Minecraft 1.21.11")
+        self.assertEqual(derive_game_name("minecraft.exe", "Minecraft*  1.21.11"), "Minecraft 1.21.11")
+        self.assertEqual(pretty_process_name("Minecraft*.exe"), "Minecraft")
+
+    def test_collapses_extra_whitespace(self) -> None:
+        self.assertEqual(clean_window_title("My   Game\t 1.0"), "My Game 1.0")
+        self.assertEqual(pretty_process_name("My  Game.exe"), "My Game")
+
+    def test_removes_marketing_marks(self) -> None:
+        self.assertEqual(clean_window_title("Game™"), "Game")
+        self.assertEqual(clean_window_title("Game®"), "Game")
+        self.assertEqual(clean_window_title("★ Game"), "Game")
+
+    def test_removes_suffixes_and_tags(self) -> None:
+        self.assertEqual(pretty_process_name("MyGame-Win64-Shipping.exe"), "My Game")
+        self.assertEqual(pretty_process_name("Game-Win64-Shipping.exe"), "Game")
+        self.assertEqual(clean_window_title("Game - Steam"), "Game")
+        self.assertEqual(clean_window_title("Game [x64]"), "Game")
+        self.assertEqual(clean_window_title("Game (DX12)"), "Game")
+        self.assertEqual(clean_window_title("Game – Demo"), "Game")
+        self.assertEqual(clean_window_title("Game Beta"), "Game")
+
+    def test_trims_edge_separators(self) -> None:
+        self.assertEqual(clean_window_title(" - Game - "), "Game")
+        self.assertEqual(clean_window_title("_Game_"), "Game")
+
+
 if __name__ == "__main__":
     unittest.main()

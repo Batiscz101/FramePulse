@@ -153,8 +153,16 @@ class FakeClient:
     def find_game(self, process_name: str):
         return self.games.get(process_name)
 
-    def create_game(self, name: str, process_name: str, game_id: str | None = None):
+    def create_game(
+        self,
+        name: str,
+        process_name: str,
+        game_id: str | None = None,
+        icon: str | None = None,
+    ):
         row = {"id": game_id or str(uuid.uuid4()), "name": name, "process_name": process_name}
+        if icon:
+            row["icon"] = icon
         self.games[process_name] = row
         return row
 

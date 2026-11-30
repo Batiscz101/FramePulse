@@ -4,7 +4,7 @@ import type { FpsSample, GameSession } from '@/types/telemetry';
 
 export type SessionStats = {
   avgFps: number;
-  /** 1% low as stored in the database (the PC agent reports the 1% low as `min_fps`). */
+  /** 1% low as stored in the database (the PC agent reports the 1% low as `min_fps` / `low_1pct`). */
   low1: number;
   /** 0.1% low, computed from the session samples when available. */
   low01: number | null;
@@ -43,14 +43,77 @@ export function computeSessionStats(
 ): SessionStats {
   return {
     avgFps: session.avgFps,
-    low1: session.minFps,
-    low01: computeZeroPointOneLows(samples ?? []),
+    // Prefer the agent's real values computed from raw PresentMon frame times.
+    low1: session.low1pct ?? session.minFps,
+    low01: session.low01pct ?? computeZeroPointOneLows(samples ?? []),
     frameTimeMs: session.avgFps > 0 ? 1000 / session.avgFps : null,
     gpuTempAvg: session.gpuTempAvg ?? null,
     gpuTempMax: session.gpuTempMax ?? null,
     gpuLoadAvg: session.gpuLoadAvg ?? null,
     cpuTempAvg: session.cpuTempAvg ?? null,
     cpuLoadAvg: session.cpuLoadAvg ?? null,
+  };
+}
+
+export type FpsStats = {
+  avgFps: number;
+  /** minimum reported FPS (session `min_fps`). */
+  minFps: number;
+  /** maximum reported FPS (session `max_fps`). */
+  maxFps: number;
+  /** real 1% low. */
+  low1: number;
+  /** real 0.1% low (null when unknown). */
+  low01: number | null;
+  /** true when avg/min/max are usable. */
+  hasValidFps: boolean;
+};
+
+/**
+ * [2.1.1] ONE source of truth for the session-detail summary card, the FPS
+ * chart reference line and the footer: avg / min / max / 1% low / 0.1% low all
+ * derive from the same session values + the same sample series, so no number
+ * in one place can contradict another. Falls back to sample extremes when a
+ * session-level field is missing/zero; min is clamped to never exceed max.
+ */
+export function sessionFpsStats(session: GameSession, samples?: FpsSample[] | null): FpsStats {
+  const valid = (samples ?? []).filter(
+    (sample) => typeof sample.fps === 'number' && Number.isFinite(sample.fps) && sample.fps >= 0,
+  );
+
+  const sampleMin = valid.length > 0 ? Math.min(...valid.map((sample) => sample.fps)) : null;
+  const sampleMax = valid.length > 0 ? Math.max(...valid.map((sample) => sample.fps)) : null;
+  const sampleAvg =
+    valid.length > 0 ? valid.reduce((sum, sample) => sum + sample.fps, 0) / valid.length : null;
+
+  const avgFps =
+    Number.isFinite(session.avgFps) && session.avgFps > 0 ? session.avgFps : (sampleAvg ?? 0);
+  const maxFps =
+    Number.isFinite(session.maxFps) && session.maxFps > 0
+      ? session.maxFps
+      : (sampleMax ?? avgFps);
+  let minFps =
+    Number.isFinite(session.minFps) && session.minFps > 0
+      ? session.minFps
+      : (sampleMin ?? avgFps);
+  if (maxFps > 0) minFps = Math.min(minFps, maxFps);
+
+  const low1 =
+    session.low1pct != null && session.low1pct > 0
+      ? session.low1pct
+      : minFps;
+  const low01 =
+    session.low01pct != null && session.low01pct > 0
+      ? session.low01pct
+      : computeZeroPointOneLows(valid);
+
+  return {
+    avgFps,
+    minFps,
+    maxFps,
+    low1,
+    low01,
+    hasValidFps: avgFps > 0 && maxFps > 0,
   };
 }
 

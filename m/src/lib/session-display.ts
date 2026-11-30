@@ -34,6 +34,49 @@ export function formatFpsLimit(value: number | null | undefined): string | null 
   return String(Math.round(value));
 }
 
+/** `true` when the session has usable FPS values (not a dash-only entry). */
+export function hasValidFps(session: {
+  avgFps: number;
+  minFps: number;
+  maxFps: number;
+  durationSeconds?: number;
+}): boolean {
+  return (
+    Number.isFinite(session.avgFps) &&
+    session.avgFps > 0 &&
+    Number.isFinite(session.minFps) &&
+    session.minFps >= 0 &&
+    Number.isFinite(session.maxFps) &&
+    session.maxFps >= 0
+  );
+}
+
+/** Unified label for anything without a valid number (never "0", never "—FPS"). */
+export const NO_VALUE = '—';
+
+/** FPS number or the unified `—` placeholder. */
+export function formatFpsOrDash(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? String(Math.round(value * 10) / 10)
+    : NO_VALUE;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Demo / test executables (task 2.2.3)                                       */
+/* -------------------------------------------------------------------------- */
+
+// `demo`, `test`, `trial`, `benchmark`, `sample`, `prototype`, `beta`, `alpha`,
+// `editor`, `sdk`, `devkit`, `bench` as a word in the process name or game name.
+const DEMO_TEST_PATTERN =
+  /(^|[\s._\-])(demo|tests?|testing|trial|benchmarks?|bench|sample|prototype|playtest|preview|beta|alpha|editor|sdk|devkit|sandbox)(?=$|[\s._\-])/i;
+
+/** `true` for demo / test / benchmark executables (separate state, not a game). */
+export function isDemoOrTestExecutable(name: string | null | undefined, processName?: string | null): boolean {
+  const haystack = `${processName ?? ''} ${name ?? ''}`.trim();
+  if (!haystack) return false;
+  return DEMO_TEST_PATTERN.test(haystack);
+}
+
 /** On/Off of boolean settings (technical values, no per-language change needed). */
 export function formatFlag(value: boolean | null | undefined): string | null {
   if (value === true) return 'On';

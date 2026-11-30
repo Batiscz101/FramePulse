@@ -7,21 +7,13 @@ import { TemperatureChart } from '@/components/temperature-chart';
 import type { LiveStatus } from '@/hooks/use-live-status';
 import { formatPercent, formatTempC } from '@/lib/session-display';
 import { useI18n } from '@/lib/i18n-context';
-import { formatFps } from '@/lib/format';
+import { formatClockSeconds, formatFps } from '@/lib/format';
 import { tabularNums, themeVariables } from '@/lib/theme';
 import { useTheme } from '@/lib/theme-context';
 import type { FpsSample } from '@/types/telemetry';
 
 function formatElapsedSeconds(total: number): string {
-  const safe = Math.max(0, total);
-  const hours = Math.floor(safe / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const seconds = Math.round(safe % 60);
-
-  if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  return formatClockSeconds(total);
 }
 
 function LiveInfoRow({ label, value }: { label: string; value: string | null }) {

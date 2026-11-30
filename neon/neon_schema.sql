@@ -20,6 +20,11 @@ create table if not exists public.games (
 comment on table public.games is 'Games tracked by pc-agent (name + process).';
 comment on column public.games.process_name is 'Executable file name, e.g. Cyberpunk2077.exe.';
 
+-- v1.3.0: real game icon extracted from the .exe by pc-agent (PNG data URI),
+-- or an external icon URL; NULL falls back to a generated monogram in the app.
+alter table public.games add column if not exists icon text;
+comment on column public.games.icon is 'Game icon: PNG data URI (data:image/png;base64,...) extracted from the .exe, or an icon URL; NULL = monogram fallback.';
+
 -- One playthrough (game session) of a game.
 create table if not exists public.sessions (
   id uuid primary key default gen_random_uuid(),
@@ -40,7 +45,10 @@ create table if not exists public.sessions (
   gpu_load_avg numeric(5, 2),
   cpu_temp_max double precision,
   cpu_temp_avg numeric(5, 2),
-  cpu_load_avg numeric(5, 2)
+  cpu_load_avg numeric(5, 2),
+  -- v1.3.0: real 1% low / 0.1% low computed from raw PresentMon frame times.
+  low_1pct numeric(7, 2),
+  low_0_1pct numeric(7, 2)
 );
 
 comment on table public.sessions is 'Individual playthroughs with aggregated FPS values.';
@@ -56,6 +64,8 @@ comment on column public.sessions.gpu_temp_max is 'Maximum GPU temperature in °
 comment on column public.sessions.gpu_load_avg is 'Average GPU load in % during the session.';
 comment on column public.sessions.cpu_temp_avg is 'Average CPU temperature in °C during the session.';
 comment on column public.sessions.cpu_load_avg is 'Average CPU load in % during the session.';
+comment on column public.sessions.low_1pct is 'Real 1% low FPS computed from raw PresentMon frame times.';
+comment on column public.sessions.low_0_1pct is 'Real 0.1% low FPS computed from raw PresentMon frame times.';
 
 -- Existing installs: add columns introduced in later versions without touching the table.
 alter table public.sessions add column if not exists played_at timestamptz not null default now();
@@ -73,6 +83,8 @@ alter table public.sessions add column if not exists gpu_temp_max numeric(5, 2);
 alter table public.sessions add column if not exists gpu_load_avg numeric(5, 2);
 alter table public.sessions add column if not exists cpu_temp_avg numeric(5, 2);
 alter table public.sessions add column if not exists cpu_load_avg numeric(5, 2);
+alter table public.sessions add column if not exists low_1pct numeric(7, 2);
+alter table public.sessions add column if not exists low_0_1pct numeric(7, 2);
 
 -- Time series of FPS within one session.
 create table if not exists public.fps_samples (
@@ -230,3 +242,71 @@ create policy "live_status_owner_policy" on public.live_status for all to authen
 revoke all on public.games, public.sessions, public.fps_samples, public.live_status from anonymous;
 grant select, insert, update, delete on public.games, public.sessions, public.fps_samples, public.live_status to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+
+
+-- ---------------------------------------------------------------------------
+-- 5. Chart downsampling (v1.3.0, task 3.1.1)
+-- ---------------------------------------------------------------------------
+
+-- Reduces a session's FPS series to at most ~p_max_points (default 100) points
+-- for fast loading/rendering on long sessions. Points are bucketed by order;
+-- per bucket the LOWEST FPS row is kept (drops are not smoothed away), and the
+-- first/last plus global minimum/maximum samples are always preserved so the
+-- chart's extremes match the full-resolution data. Callable via PostgREST RPC:
+--   POST /rest/v1/rpc/fps_samples_downsampled
+--   { "p_session_id": "<uuid>", "p_max_points": 100 }
+create or replace function public.fps_samples_downsampled(
+  p_session_id uuid,
+  p_max_points integer default 100
+)
+returns setof public.fps_samples
+language sql
+stable
+security invoker
+as $func$
+  with ordered as (
+    select
+      s.*,
+      (row_number() over (order by s.timestamp_offset asc, s.id asc) - 1) as rn,
+      count(*) over () as total
+    from public.fps_samples s
+    where s.session_id = p_session_id
+  ),
+  bucketed as (
+    select
+      o.*,
+      floor(
+        o.rn * least(greatest(1, coalesce(p_max_points, 100)), o.total)::numeric / o.total
+      )::int as bucket
+    from ordered o
+  ),
+  min_per_bucket as (
+    select distinct on (b.bucket)
+      b.id, b.session_id, b.timestamp_offset, b.fps,
+      b.gpu_temp, b.cpu_temp, b.gpu_load, b.cpu_load, b.user_id
+    from bucketed b
+    order by b.bucket, b.fps asc, b.timestamp_offset asc, b.id asc
+  ),
+  extras as (
+    (select id, session_id, timestamp_offset, fps, gpu_temp, cpu_temp, gpu_load, cpu_load, user_id
+       from ordered order by timestamp_offset asc, id asc limit 1)
+    union all
+    (select id, session_id, timestamp_offset, fps, gpu_temp, cpu_temp, gpu_load, cpu_load, user_id
+       from ordered order by timestamp_offset desc, id desc limit 1)
+    union all
+    (select id, session_id, timestamp_offset, fps, gpu_temp, cpu_temp, gpu_load, cpu_load, user_id
+       from ordered order by fps asc, timestamp_offset asc limit 1)
+    union all
+    (select id, session_id, timestamp_offset, fps, gpu_temp, cpu_temp, gpu_load, cpu_load, user_id
+       from ordered order by fps desc, timestamp_offset asc limit 1)
+  )
+  select id, session_id, timestamp_offset, fps, gpu_temp, cpu_temp, gpu_load, cpu_load, user_id
+  from (
+    select * from min_per_bucket
+    union
+    select * from extras
+  ) combined
+  order by timestamp_offset asc, id asc;
+$func$;
+
+grant execute on function public.fps_samples_downsampled(uuid, integer) to authenticated;

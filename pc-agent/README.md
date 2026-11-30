@@ -1,9 +1,9 @@
 # FramePulse PC agent
 
 A quiet Windows agent that recognizes the running game, measures FPS via
-**PresentMon** and saves the session to **Supabase** (tables `games`,
-`sessions`, `fps_samples`) when the game ends. Runs without a console window;
-controlled via the icon in the system tray.
+**PresentMon** and saves the session to **Neon** (PostgREST Data API; tables
+`games`, `sessions`, `fps_samples`) when the game ends. Runs without a console
+window; controlled via the icon in the system tray.
 
 ## How it works
 
@@ -16,12 +16,20 @@ controlled via the icon in the system tray.
   saved.
 - Captured frame times are assembled into **2-second samples** for the graph;
   the first 5 seconds (loading) are excluded from the metrics.
-- `avg_fps` = frames / measured time, `min_fps` = **1% low** (average of the
-  worst 1 % of frame times), `max_fps` = best 2 s sample.
-- Sessions shorter than **15 seconds** (including loading time) are discarded.
+- `avg_fps` = frames / measured time, `max_fps` = best 2 s sample.
+- **1% low / 0.1% low** (`low_1pct`, `low_0_1pct`; `min_fps` = `low_1pct`)
+  computed directly from measured PresentMon frame times (mean of worst 1 % /
+  0.1 % frame times, at least one frame), not just averages of time windows.
+- Window titles and process names are sanitized (regex): `*`, `™®©`, extra
+  spaces, `.exe`, `-Win64-Shipping`, launcher suffixes, technical/edition tags
+  removed. A real **game icon** is extracted from the `.exe` → `games.icon`.
+- Empty or too-short sessions (`min_session_seconds`, default **30 s**) and
+  sessions without valid FPS / active rendering are discarded; nothing without
+  data is saved.
+- Sessions shorter than **30 seconds** (including loading time) are discarded.
   When the game ends, a row is written to `sessions` and the samples are
   uploaded to `fps_samples` in batches.
-- If the PC is offline or Supabase does not respond, the session stays in the
+- If the PC is offline or Neon does not respond, the session stays in the
   queue (`outbox/`) and is sent later. Writes are idempotent (the session UUID
   is pre-generated, and old rows are deleted before inserting samples), so
   repeated uploads never create duplicates.
@@ -34,7 +42,7 @@ controlled via the icon in the system tray.
 - **Windows 10 version 1809/1903 or newer, or Windows 11 – 64-bit only.**
 - Python 3.10+ for running from source (tested on 3.14). The standalone exe
   does not need Python.
-- `supabase_schema.sql` running in the Supabase project.
+- `neon/neon_schema.sql` run in the Neon SQL Editor (idempotent).
 - PresentMon permissions (see below).
 - Microsoft Visual C++ Redistributable 2015–2022 (x64), which PresentMon needs.
   It is already present on most PCs; if it is missing, the agent shows an
@@ -55,8 +63,8 @@ controlled via the icon in the system tray.
 1. Double-click **`setup.bat`**. It creates `.venv`, installs dependencies,
    downloads the official PresentMon to `tools/PresentMon.exe` and creates
    `config.json`.
-2. Edit `config.json` and fill in `supabase_url` and `supabase_key` from your
-   Supabase project (Project Settings → API).
+2. Edit `config.json` and fill in `neon_url` (Neon Data API URL) plus your
+   `email` / `password`, and run `neon/neon_schema.sql` in the Neon SQL Editor.
 3. Start **`start_agent.bat`**. A pulse icon appears in the tray.
 
 The agent keeps a single instance – another launch only warns that it is
@@ -173,12 +181,14 @@ first and then in `%LOCALAPPDATA%\FramePulseAgent\`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `supabase_url` | project URL | `https://<ref>.supabase.co` |
-| `supabase_key` | publishable key | public key; data is protected by RLS |
+| `neon_url` | Neon Data API URL | `https://<ref>.apirest...neon.tech/<db>/rest/v1` |
+| `neon_api_key` | `""` | optional JWT; empty = anonymous Neon Auth JWT |
+| `neon_auth_url` | `""` | optional; derived from `neon_url` |
+| `email` / `password` | `""` | Neon Auth email login |
 | `presentmon_path` | `tools/PresentMon.exe` | path to PresentMon (relative to the agent/exe folder) |
 | `poll_interval_seconds` | `2.0` | how often visible windows are checked |
 | `sample_interval_seconds` | `2.0` | length of one graph point |
-| `min_session_seconds` | `15` | shorter sessions are not saved |
+| `min_session_seconds` | `30` | shorter sessions are not saved |
 | `warmup_seconds` | `5.0` | loading at the start is not counted |
 | `confirm_frames_seconds` | `90` | without frames for this long a process is not a game |
 | `stall_seconds` | `600` | after this long a pause in frames the session is closed |
@@ -208,9 +218,9 @@ need to be added to `force_games`.
 
 The database receives:
 
-- `games` – one game per `process_name`, name in `name`,
-- `sessions` – `played_at` (UTC), `avg_fps`, `min_fps`, `max_fps`,
-  `duration_seconds`,
+- `games` – one game per `process_name`, name in `name`, real `icon`,
+- `sessions` – `played_at` (UTC), `avg_fps`, `min_fps`, `max_fps`, `low_1pct`,
+  `low_0_1pct`, `duration_seconds`,
 - `fps_samples` – `timestamp_offset` in seconds since the start of the
   measurement and `fps`.
 
@@ -218,14 +228,14 @@ The database receives:
 
 | Symptom | Solution |
 | --- | --- |
-| `The Supabase tables are not created` (PGRST205) | run `supabase_schema.sql` in the SQL Editor |
+| `The tables are not created` (PGRST205) | run `neon/neon_schema.sql` in the Neon SQL Editor |
 | icon red, „access denied“ | missing PresentMon permissions (see above); applies to Windows 10 and 11 |
 | `VCRUNTIME140.dll was not found` / `Visual C++` notification | install the x64 Microsoft Visual C++ Redistributable 2015–2022, then restart the agent |
 | icon does not appear | check `logs\agent.log`; run `setup.bat` if dependencies are missing |
 | game is not measured | look for „Game detected“ in the log; optionally add the `.exe` to `force_games`; after a failure the 15-minute cooldown applies |
 | the session did not appear in the app | check `outbox/` and the *Send queue* button; the log contains the reason for the error |
 | antivirus asks about `pythonw.exe` / `FramePulseAgent.exe` | allow it; the agent needs only window reading and network access |
-| the exe starts but does not upload | check `logs\agent.log`; `config.json` next to the exe still has the sample Supabase values |
+| the exe starts but does not upload | check `logs\agent.log`; `config.json` next to the exe still has the sample Neon values |
 | the exe does not create `config.json` | the exe folder is read-only; the file is then created in `%LOCALAPPDATA%\FramePulseAgent\` |
 
 ## Development and tests
@@ -251,8 +261,9 @@ pc-agent/
 │  ├─ tray.py           icon and menu (pystray)
 │  ├─ capture.py        PresentMon + CSV parser
 │  ├─ detection.py      window enumeration and game heuristics
-│  ├─ naming.py         game names from .exe and window title
-│  ├─ metrics.py        samples, average, 1% low
+│  ├─ naming.py         game names from .exe and window title (regex cleanup)
+│  ├─ metrics.py        samples, average, 1% low, 0.1% low from raw frames
+│  ├─ icons.py          real game icon extracted from .exe (Win32 + Pillow)
 │  ├─ upload.py         session assembly, outbox, batched upload
 │  ├─ supabase.py       thin PostgREST client
 │  ├─ config.py         reading config.json
