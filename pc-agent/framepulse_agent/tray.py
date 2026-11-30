@@ -10,6 +10,8 @@ from pathlib import Path
 import pystray
 from PIL import Image, ImageDraw
 
+from dataclasses import replace
+from framepulse_agent.auth_gui import open_account_dialog
 from framepulse_agent.capture import CaptureFailure
 from framepulse_agent.config import Config
 from framepulse_agent.monitor import (
@@ -74,8 +76,12 @@ class TrayApp:
         config: Config,
         uploader: Uploader,
         startup_issue_message: str | None = None,
+        client=None,
+        config_path: Path | None = None,
     ) -> None:
         self._config = config
+        self._client = client
+        self._config_path = config_path
         self._agent = GameAgent(config, uploader, notifier=self._notify)
         self._last_status: AgentStatus | None = None
         self._last_icon_key: tuple[str, bool] | None = None
@@ -140,6 +146,7 @@ class TrayApp:
     def _build_menu(self) -> pystray.Menu:
         return pystray.Menu(
             pystray.MenuItem(self._status_text, None, enabled=False),
+            pystray.MenuItem(self._account_text, self._on_account),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(self._pause_text, self._on_toggle_pause),
             pystray.MenuItem(
@@ -153,6 +160,22 @@ class TrayApp:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit FramePulse", self._on_quit),
         )
+
+    def _account_text(self, _item=None) -> str:
+        return f"Account: {self._config.email}" if self._config.email else "Sign in / Account…"
+
+    def _on_account(self, _icon=None, _item=None) -> None:
+        def _launch() -> None:
+            def _applied(em: str, pw: str) -> None:
+                self._config = replace(self._config, email=em, password=pw)
+                if self._client is not None:
+                    self._client.set_credentials(em, pw)
+                try:
+                    self._icon.update_menu()
+                except Exception:
+                    pass
+            open_account_dialog(neon_url=self._config.neon_url, neon_auth_url=self._config.neon_auth_url, current_email=self._config.email, current_password=self._config.password, cfg_path=self._config_path, on_saved=_applied)
+        threading.Thread(target=_launch, name="account-dialog", daemon=True).start()
 
     def _status_text(self, _item=None) -> str:
         status = self._agent.status()

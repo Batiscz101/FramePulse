@@ -332,6 +332,13 @@ class SupabaseClient:
             headers["Authorization"] = f"Bearer {self._key}"
         self._session.headers.update(headers)
 
+    def set_credentials(self, email: str, password: str) -> None:
+        with self._auth_lock:
+            self._email = (email or "").strip()
+            self._password = password or ""
+            self._anon_token = None
+            self._anon_token_expires_at = 0.0
+
     def close(self) -> None:
         try:
             self._session.close()
@@ -523,7 +530,8 @@ class SupabaseClient:
             headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.3.0"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as response:
+            opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+            with opener.open(req, timeout=self._timeout) as response:
                 body = response.read()
                 jwt_tok = response.headers.get("set-auth-jwt")
                 if jwt_tok and jwt_tok.strip().startswith("eyJ"):
@@ -533,7 +541,7 @@ class SupabaseClient:
                     return cand
                 if cand:
                     treq = urllib.request.Request(f"{self._auth_url}/token", headers={"Accept": "application/json", "Authorization": f"Bearer {cand}"})
-                    with urllib.request.urlopen(treq, timeout=self._timeout) as tres:
+                    with opener.open(treq, timeout=self._timeout) as tres:
                         return extract_jwt_from_response(tres.read(), tres.headers)
                 return None
         except Exception as exc:

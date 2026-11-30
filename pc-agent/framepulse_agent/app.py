@@ -18,6 +18,8 @@ from framepulse_agent.capture import CaptureFailure, preflight
 from framepulse_agent.config import ConfigError, default_data_dir, load_config
 from framepulse_agent.logging_setup import setup_logging, write_fatal
 from framepulse_agent.single_instance import acquire_instance_lock
+from dataclasses import replace
+from framepulse_agent.auth_gui import open_account_dialog
 from framepulse_agent.supabase import SupabaseClient
 from framepulse_agent.tray import TrayApp
 from framepulse_agent.upload import Uploader
@@ -179,6 +181,11 @@ def main(argv: list[str] | None = None) -> int:
     LOG.info("Log: %s", log_file)
     LOG.info("PresentMon: %s", config.presentmon_path)
 
+    if interactive and (not config.email or not config.password):
+        creds = open_account_dialog(neon_url=config.neon_url, neon_auth_url=config.neon_auth_url, current_email=config.email, current_password=config.password, cfg_path=args.config)
+        if creds is not None:
+            config = replace(config, email=creds[0], password=creds[1])
+
     client = SupabaseClient(
         config.neon_url,
         config.neon_api_key,
@@ -199,6 +206,8 @@ def main(argv: list[str] | None = None) -> int:
         TrayApp(
             config,
             uploader,
+            client=client,
+            config_path=args.config,
             startup_issue_message=issue.message if issue else None,
         ).run()
     except Exception as exc:
