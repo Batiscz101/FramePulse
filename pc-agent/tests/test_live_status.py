@@ -1,6 +1,7 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,7 +12,7 @@ from framepulse_agent.config import Config
 from framepulse_agent.metrics import FrameAggregator
 from framepulse_agent.monitor import STATE_CAPTURING, GameAgent, _Active
 from framepulse_agent.sensors import CpuStats, GpuStats
-from framepulse_agent.supabase import SupabaseClient
+from framepulse_agent.supabase import SupabaseClient, SupabaseError
 from framepulse_agent.upload import SessionRecord
 
 
@@ -44,6 +45,9 @@ class FakeSession:
 
 
 class FakeLiveClient:
+    def list_hidden_processes(self) -> set[str]:
+        return set()
+
     """SupabaseClient stand-in recording the `live_status` rows it receives."""
 
     def __init__(self) -> None:
@@ -213,6 +217,95 @@ class AgentLiveStatusTests(unittest.TestCase):
         self.assertEqual(active.telemetry.summary()["cpu_temp_avg"], 60.0)
         self.assertEqual(active.telemetry.summary()["cpu_load_avg"], 20.0)
 
+    def test_live_update_suppressed_without_recent_frames(self) -> None:
+        """No `_live_update(is_playing=true)` if no new frame within LIVE_FRAME_FRESH_SECONDS."""
+        active = make_active(self.agent)
+        active.confirmed = True
+        active.last_frame_count = 5
+        active.last_frame_at = time.monotonic() - 30.0  # no new frame for 30 s (< stall_seconds=600)
+        active.start_monotonic = time.monotonic() - 100.0
+        cap = mock.Mock()
+        cap.frames_received = 5
+        cap.running = True
+        cap.graphics_api = None
+        active.capture = cap
+        self.agent._active = active
+        self.agent._state = STATE_CAPTURING
+
+        with mock.patch("framepulse_agent.monitor.process_alive", return_value=True), \
+                mock.patch.object(self.agent, "_live_update") as live_update:
+            self.agent._monitor(active)
+
+        live_update.assert_not_called()
+        self.assertIsNotNone(self.agent._active)  # session itself not ended by this check
+
+    def test_live_update_suppressed_when_not_confirmed(self) -> None:
+        active = make_active(self.agent)
+        active.confirmed = False
+        active.last_frame_count = 0
+        active.last_frame_at = None
+        active.start_monotonic = time.monotonic()
+        cap = mock.Mock(); cap.frames_received = 0; cap.running = True; cap.graphics_api = None
+        active.capture = cap
+        self.agent._active = active
+        self.agent._state = STATE_CAPTURING
+
+        with mock.patch("framepulse_agent.monitor.process_alive", return_value=True), \
+                mock.patch.object(self.agent, "_live_update") as live_update:
+            self.agent._monitor(active)
+
+        live_update.assert_not_called()
+
+    def test_live_update_not_called_on_ending_tick(self) -> None:
+        """When `_finish_active` fires (stall), `_live_update(is_playing=true)` is not sent."""
+        active = make_active(self.agent)
+        active.confirmed = True
+        active.last_frame_count = 5
+        active.last_frame_at = time.monotonic() - 10000.0  # > stall_seconds
+        active.start_monotonic = time.monotonic() - 10000.0
+        cap = mock.Mock(); cap.frames_received = 5; cap.running = True; cap.graphics_api = None
+        active.capture = cap
+        self.agent._active = active
+        self.agent._state = STATE_CAPTURING
+
+        with mock.patch("framepulse_agent.monitor.process_alive", return_value=True), \
+                mock.patch.object(self.agent, "_live_update") as live_update:
+            self.agent._monitor(active)
+
+        live_update.assert_not_called()
+        self.assertIsNone(self.agent._active)  # session was finished
+        self.assertFalse(self.client.live_status[-1]["is_playing"])
+
+    def test_live_status_idle_retries_until_server_confirms(self) -> None:
+        """`is_playing=false`: on failure `_pending_idle_sync`, retry in later `_run` ticks."""
+        class FailClient(FakeLiveClient):
+            def upsert_live_status(self, row) -> bool:
+                raise SupabaseError("network down")
+
+        self.agent._uploader._client = FailClient()
+        self.assertFalse(self.agent._live_status_idle())
+        self.assertTrue(self.agent._pending_idle_sync)
+
+        # connectivity returns -> retry succeeds and clears pending
+        self.agent._uploader._client = self.client
+        self.agent._retry_pending_idle_sync()
+        self.assertFalse(self.agent._pending_idle_sync)
+        last = self.client.live_status[-1]
+        self.assertFalse(last["is_playing"])
+        self.assertIsNone(last["game_name"])
+        self.assertIsNone(last["process_name"])
+        self.assertIsNone(last["started_at"])
+
+    def test_retry_pending_idle_sync_noop_when_active_or_not_pending(self) -> None:
+        self.agent._pending_idle_sync = False
+        self.agent._retry_pending_idle_sync()  # no-op, no raise
+
+        self.agent._pending_idle_sync = True
+        self.agent._active = make_active(self.agent)
+        before = len(self.client.live_status)
+        self.agent._retry_pending_idle_sync()  # not attempted while a session is active
+        self.assertEqual(len(self.client.live_status), before)
+
     def test_live_update_telemetry_reaches_samples(self) -> None:
         active = make_active(self.agent)
         with mock.patch.object(sensors, "read_gpu_stats", return_value=GpuStats(temp_c=55.0, load_percent=10.0)), \
@@ -336,3 +429,4 @@ class AgentLiveStatusTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

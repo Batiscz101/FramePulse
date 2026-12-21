@@ -45,6 +45,12 @@ class SessionRecord:
     low_0_1pct: float | None = None
     # Game icon extracted from the .exe (PNG data URI, v1.3.0).
     icon: str | None = None
+    # Thermal throttling detection (v1.4.0).
+    thermal_throttling: bool = False
+    thermal_throttling_reason: str | None = None
+    # Human-readable reason saved when a session could not produce FPS samples
+    # (e.g. "PresentMon returned no frames: access denied"), or None.
+    note: str | None = None
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, ensure_ascii=False)
@@ -74,6 +80,9 @@ class SessionRecord:
             low_1pct=data.get("low_1pct"),
             low_0_1pct=data.get("low_0_1pct"),
             icon=data.get("icon"),
+            thermal_throttling=bool(data.get("thermal_throttling", False)),
+            thermal_throttling_reason=data.get("thermal_throttling_reason"),
+            note=data.get("note"),
         )
 
 
@@ -99,6 +108,9 @@ def build_record(
     cpu_temp_max: float | None = None,
     cpu_load_avg: float | None = None,
     icon: str | None = None,
+    thermal_throttling: bool = False,
+    thermal_throttling_reason: str | None = None,
+    note: str | None = None,
 ) -> SessionRecord:
     """Converts measured data to a row for `sessions` + bodies for `fps_samples`."""
     played_at = started_at.astimezone(timezone.utc).isoformat(timespec="seconds")
@@ -115,6 +127,9 @@ def build_record(
         low_1pct=float(values.get("low_1pct", values["min_fps"])),
         low_0_1pct=float(values.get("low_0_1pct", 0.0)),
         icon=icon,
+        thermal_throttling=thermal_throttling,
+        thermal_throttling_reason=thermal_throttling_reason,
+        note=note,
         samples=[
             {
                 "timestamp_offset": int(round(float(sample.offset))),
@@ -189,11 +204,17 @@ class Uploader:
             self._upload(record, path)
         except SupabaseError as exc:
             self.last_error = str(exc)
-            LOG.error("Session upload failed (%s). Remains in the queue: %s", exc, path.name)
+            LOG.error(
+                "Session upload failed for %s (%s): %s. Remains in the queue: %s",
+                record.name,
+                record.process_name,
+                exc,
+                path.name,
+            )
             return False
         except Exception:
             self.last_error = "Unexpected error during session upload."
-            LOG.exception("Unexpected error during session upload")
+            LOG.exception("Unexpected error during session upload for %s (%s)", record.name, record.process_name)
             return False
 
         self.last_error = None
@@ -220,7 +241,12 @@ class Uploader:
             except SupabaseError as exc:
                 failed += 1
                 self.last_error = str(exc)
-                LOG.warning("Queue: %s still waiting (%s)", path.name, exc)
+                LOG.warning(
+                    "Queue: %s (%s) still waiting: %s",
+                    path.name,
+                    getattr(record, "name", "?"),
+                    exc,
+                )
             except Exception:
                 failed += 1
                 LOG.exception("Queue: unexpected error with %s", path.name)
@@ -293,8 +319,11 @@ class Uploader:
             gpu_temp_max=record.gpu_temp_max,
             gpu_load_avg=record.gpu_load_avg,
             cpu_temp_avg=record.cpu_temp_avg,
-                    cpu_temp_max=record.cpu_temp_max,
+            cpu_temp_max=record.cpu_temp_max,
             cpu_load_avg=record.cpu_load_avg,
+            thermal_throttling=record.thermal_throttling,
+            thermal_throttling_reason=record.thermal_throttling_reason,
+            note=record.note,
         )
 
         # Idempotent sample write: old rows are deleted before insertion.

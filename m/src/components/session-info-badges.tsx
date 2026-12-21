@@ -43,6 +43,20 @@ export function SessionInfoBadges({ session }: { session: GameSession }) {
     ...settingRows.map((row) => ({ label: t(row.labelKey), value: row.value })),
   ];
 
+  // Thermal throttling badge (v1.4.0)
+  if (session.thermalThrottling && session.thermalThrottlingReason) {
+    const reasonKey =
+      session.thermalThrottlingReason === 'gpu'
+        ? 'thermalThrottlingGpu'
+        : session.thermalThrottlingReason === 'cpu'
+        ? 'thermalThrottlingCpu'
+        : 'thermalThrottlingBoth';
+    rows.unshift({
+      label: t('thermalThrottlingBadge'),
+      value: t(reasonKey),
+    });
+  }
+
   if (rows.length === 0) return null;
 
   return (

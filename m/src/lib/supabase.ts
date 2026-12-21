@@ -328,6 +328,10 @@ export async function updateGame(gameId: string, name: string): Promise<void> {
   await request('PATCH', '/games', { params: { id: `eq.${gameId}` }, body: { name } });
 }
 
+export async function setGameHidden(gameId: string, hidden: boolean): Promise<void> {
+  await request('PATCH', '/games', { params: { id: `eq.${gameId}` }, body: { is_hidden: hidden } });
+}
+
 export async function updateSessionNote(sessionId: string, note: string | null): Promise<void> {
   await request('PATCH', '/sessions', {
     params: { id: `eq.${sessionId}` },

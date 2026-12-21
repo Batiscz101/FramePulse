@@ -411,6 +411,125 @@ class TelemetryCollectorTests(unittest.TestCase):
         for value in summary.values():
             self.assertIsNone(value)
 
+    # Thermal throttling detection tests (v1.4.0)
+    def test_detect_thermal_throttling_gpu_only(self) -> None:
+        """GPU temp above threshold with load drop in second half -> throttling detected."""
+        collector = TelemetryCollector()
+        # First half: high load
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=86.0, load_percent=90.0), None)
+        # Second half: load drops significantly
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=87.0, load_percent=50.0), None)
+        detected, reason = collector.detect_thermal_throttling(
+            gpu_temp_threshold=85.0,
+            cpu_temp_threshold=90.0,
+            drop_threshold_percent=25.0,
+        )
+        self.assertTrue(detected)
+        self.assertEqual(reason, "gpu")
+
+    def test_detect_thermal_throttling_cpu_only(self) -> None:
+        """CPU temp above threshold with load drop in second half -> throttling detected."""
+        collector = TelemetryCollector()
+        # First half: high load
+        for _ in range(10):
+            collector.record(None, CpuStats(temp_c=91.0, load_percent=80.0))
+        # Second half: load drops significantly
+        for _ in range(10):
+            collector.record(None, CpuStats(temp_c=92.0, load_percent=40.0))
+        detected, reason = collector.detect_thermal_throttling(
+            gpu_temp_threshold=85.0,
+            cpu_temp_threshold=90.0,
+            drop_threshold_percent=25.0,
+        )
+        self.assertTrue(detected)
+        self.assertEqual(reason, "cpu")
+
+    def test_detect_thermal_throttling_both(self) -> None:
+        """Both GPU and CPU temp above threshold with load drops -> 'both' reason."""
+        collector = TelemetryCollector()
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=86.0, load_percent=90.0), CpuStats(temp_c=91.0, load_percent=80.0))
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=87.0, load_percent=50.0), CpuStats(temp_c=92.0, load_percent=40.0))
+        detected, reason = collector.detect_thermal_throttling(
+            gpu_temp_threshold=85.0,
+            cpu_temp_threshold=90.0,
+            drop_threshold_percent=25.0,
+        )
+        self.assertTrue(detected)
+        self.assertEqual(reason, "both")
+
+    def test_detect_thermal_throttling_no_throttling_below_threshold(self) -> None:
+        """Temp below threshold -> no throttling even with load drop."""
+        collector = TelemetryCollector()
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=80.0, load_percent=90.0), None)
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=81.0, load_percent=50.0), None)
+        detected, reason = collector.detect_thermal_throttling(
+            gpu_temp_threshold=85.0,
+            cpu_temp_threshold=90.0,
+            drop_threshold_percent=25.0,
+        )
+        self.assertFalse(detected)
+        self.assertIsNone(reason)
+
+    def test_detect_thermal_throttling_no_load_drop(self) -> None:
+        """Temp above threshold but no load drop -> no throttling."""
+        collector = TelemetryCollector()
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=86.0, load_percent=90.0), None)
+        for _ in range(10):
+            collector.record(GpuStats(temp_c=87.0, load_percent=85.0), None)  # Small drop < 25%
+        detected, reason = collector.detect_thermal_throttling(
+            gpu_temp_threshold=85.0,
+            cpu_temp_threshold=90.0,
+            drop_threshold_percent=25.0,
+        )
+        self.assertFalse(detected)
+        self.assertIsNone(reason)
+
+    def test_detect_thermal_throttling_insufficient_samples(self) -> None:
+        """Less than 4 samples -> no throttling detection."""
+        collector = TelemetryCollector()
+        collector.record(GpuStats(temp_c=86.0, load_percent=90.0), None)
+        collector.record(GpuStats(temp_c=87.0, load_percent=50.0), None)
+        detected, reason = collector.detect_thermal_throttling(
+            gpu_temp_threshold=85.0,
+            cpu_temp_threshold=90.0,
+            drop_threshold_percent=25.0,
+        )
+        self.assertFalse(detected)
+        self.assertIsNone(reason)
+
+    def test_detect_thermal_throttling_no_temp_data(self) -> None:
+        """No temperature data -> no throttling."""
+        collector = TelemetryCollector()
+        for _ in range(10):
+            collector.record(GpuStats(load_percent=90.0), None)
+        for _ in range(10):
+            collector.record(GpuStats(load_percent=50.0), None)
+        detected, reason = collector.detect_thermal_throttling(
+            gpu_temp_threshold=85.0,
+            cpu_temp_threshold=90.0,
+            drop_threshold_percent=25.0,
+        )
+        self.assertFalse(detected)
+        self.assertIsNone(reason)
+
+    def test_get_thermal_summary(self) -> None:
+        """Thermal summary returns max temperatures."""
+        collector = TelemetryCollector()
+        collector.record(GpuStats(temp_c=50.0), None)
+        collector.record(GpuStats(temp_c=70.0), None)
+        collector.record(None, CpuStats(temp_c=60.0))
+        collector.record(None, CpuStats(temp_c=80.0))
+        summary = collector.get_thermal_summary()
+        self.assertEqual(summary["gpu_temp_max"], 70.0)
+        self.assertEqual(summary["cpu_temp_max"], 80.0)
+
 
 if __name__ == "__main__":
     unittest.main()

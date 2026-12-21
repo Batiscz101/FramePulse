@@ -141,6 +141,53 @@ class ChooseCandidateTests(unittest.TestCase):
     def test_none_when_nothing_matches(self) -> None:
         self.assertIsNone(choose_candidate([window(exe="chrome.exe")]))
 
+    def test_strict_known_games_allows_known(self) -> None:
+        windows = [
+            window(exe="known.exe", pid=101, area_ratio=0.5),
+            window(exe="unknown.exe", pid=102, area_ratio=0.9),
+        ]
+        candidate = choose_candidate(
+            windows,
+            known_processes=frozenset({"known.exe"}),
+            strict_known_games=True,
+        )
+        self.assertIsNotNone(candidate)
+        self.assertEqual(candidate.process_name, "known.exe")
+
+    def test_strict_known_games_blocks_unknown(self) -> None:
+        windows = [
+            window(exe="rustyfiles.exe", pid=101, area_ratio=0.9),
+            window(exe="argus.exe", pid=102, area_ratio=0.95),
+        ]
+        candidate = choose_candidate(
+            windows,
+            known_processes=frozenset({"known.exe"}),
+            strict_known_games=True,
+        )
+        self.assertIsNone(candidate)
+
+    def test_strict_known_games_allows_force_games(self) -> None:
+        windows = [window(exe="forced.exe", pid=101, area_ratio=0.2)]
+        candidate = choose_candidate(
+            windows,
+            force_games=frozenset({"forced.exe"}),
+            strict_known_games=True,
+        )
+        self.assertIsNotNone(candidate)
+        self.assertEqual(candidate.process_name, "forced.exe")
+
+    def test_strict_known_games_false_uses_heuristic(self) -> None:
+        windows = [window(exe="unknown.exe", pid=101, area_ratio=0.9)]
+        candidate = choose_candidate(windows, strict_known_games=False)
+        self.assertIsNotNone(candidate)
+        self.assertEqual(candidate.process_name, "unknown.exe")
+
+    def test_strict_known_games_default_false(self) -> None:
+        # Default should allow heuristic detection.
+        windows = [window(exe="unknown.exe", pid=101, area_ratio=0.9)]
+        candidate = choose_candidate(windows)
+        self.assertIsNotNone(candidate)
+
 
 class ProcessAliveTests(unittest.TestCase):
     def test_current_process_is_alive(self) -> None:
@@ -233,6 +280,21 @@ class GameWindowFactsTests(unittest.TestCase):
                 mock.patch("framepulse_agent.detection._foreground_window_of_game", return_value=None), \
                 mock.patch("framepulse_agent.detection._monitor_resolution", return_value=None):
             self.assertEqual(game_window_facts(999), (None, None))
+
+    def test_process_alive_false_when_process_vanishes(self) -> None:
+        """NoSuchProcess on `.create_time()` / `.status()` -> NOT alive (not a stale `True`)."""
+        import psutil
+
+        class _Gone:
+            def create_time(self):
+                raise psutil.NoSuchProcess(1234)
+
+            def status(self):
+                raise psutil.NoSuchProcess(1234)
+
+        with mock.patch("framepulse_agent.detection.psutil.Process", return_value=_Gone()):
+            self.assertFalse(process_alive(1234, create_time=1.0))
+            self.assertFalse(process_alive(1234))
 
 
 if __name__ == "__main__":

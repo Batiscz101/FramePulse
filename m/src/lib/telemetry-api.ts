@@ -7,6 +7,7 @@ import {
   isNeonAuthRequiredError,
   listGames,
   updateGame,
+  setGameHidden as setGameHiddenRow,
   updateSessionNote as updateSessionNoteRow,
   type LiveStatusRow,
 } from '@/lib/supabase';
@@ -100,6 +101,11 @@ export async function createGame({ name, processName }: CreateGameInput): Promis
 
 export async function renameGame(gameId: string, name: string): Promise<void> {
   await updateGame(gameId, name.trim());
+}
+
+/** Sets the hidden state of a game (v1.4.0). */
+export async function setGameHidden(gameId: string, hidden: boolean): Promise<void> {
+  await setGameHiddenRow(gameId, hidden);
 }
 
 /** Saves a user-written note on a session (null clears it). */

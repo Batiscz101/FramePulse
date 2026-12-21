@@ -16,6 +16,8 @@ from typing import Any
 
 import requests
 
+from framepulse_agent.config import normalize_exe  # single source of truth
+
 LOG = logging.getLogger(__name__)
 
 TABLE_MISSING_CODES = frozenset({"42P01", "PGRST205"})
@@ -123,7 +125,7 @@ def _jwt_expiry_ttl(
 # whole write.
 # ---------------------------------------------------------------------------
 
-BOOLEAN_COLUMNS = frozenset({"is_playing"})
+BOOLEAN_COLUMNS = frozenset({"is_playing", "thermal_throttling"})
 
 # Columns PostgREST reads as integers; must stay Python `int` (not `123.0`)
 # because PostgreSQL rejects floating-point syntax for `integer` columns.
@@ -150,6 +152,7 @@ SESSIONS_COLUMNS = frozenset({
     "duration_seconds", "resolution", "display_mode", "graphics_api",
     "game_settings", "note", "gpu_temp_avg", "gpu_temp_max", "gpu_load_avg",
     "cpu_temp_avg", "cpu_temp_max", "cpu_load_avg",
+    "thermal_throttling", "thermal_throttling_reason",
 })
 
 FPS_SAMPLES_COLUMNS = frozenset({
@@ -357,13 +360,32 @@ class SupabaseClient:
         )
         return rows if isinstance(rows, list) else []
 
+    def list_hidden_processes(self) -> frozenset[str]:
+        """Returns a set of process names that are marked as hidden (is_hidden=true)."""
+        rows = self._request(
+            "GET",
+            "/games",
+            params={
+                "select": "process_name",
+                "is_hidden": "eq.true",
+                "process_name": "not.is.null",
+            },
+        )
+        if not isinstance(rows, list):
+            return frozenset()
+        return frozenset(
+            normalize_exe(str(game.get("process_name") or ""))
+            for game in rows
+            if game.get("process_name")
+        )
+
     def find_game(self, process_name: str) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
             "/games",
             params={
                 "select": "id,name,process_name,icon",
-                "process_name": f"eq.{process_name}",
+                "process_name": f"eq.{normalize_exe(process_name)}",
                 "limit": "1",
             },
         )
@@ -424,6 +446,9 @@ class SupabaseClient:
         cpu_load_avg: float | None = None,
         low_1pct: float | None = None,
         low_0_1pct: float | None = None,
+        thermal_throttling: bool = False,
+        thermal_throttling_reason: str | None = None,
+        note: str | None = None,
     ) -> None:
         row: dict[str, Any] = {
             "id": session_id,
@@ -433,7 +458,12 @@ class SupabaseClient:
             "min_fps": min_fps,
             "max_fps": max_fps,
             "duration_seconds": duration_seconds,
+            "thermal_throttling": thermal_throttling,
         }
+        if note is not None:
+            row["note"] = note
+        if thermal_throttling_reason is not None:
+            row["thermal_throttling_reason"] = thermal_throttling_reason
         if low_1pct is not None:
             row["low_1pct"] = low_1pct
         if low_0_1pct is not None:
@@ -472,25 +502,32 @@ class SupabaseClient:
         """Stores the icon extracted from the game executable on the game row."""
         self._request("PATCH", "/games", params={"id": f"eq.{game_id}"}, json={"icon": icon})
 
-    def upsert_live_status(self, row: dict[str, Any]) -> None:
-        """Inserts or updates the singleton `live_status` row (id = 'default')."""
+    def upsert_live_status(self, row: dict[str, Any]) -> bool:
+        """Inserts or updates the singleton `live_status` row (id = 'default').
+
+        Returns True when the server accepted the write; returns False (never
+        raises) on `SupabaseError`, so callers can retry (e.g. clearing
+        `is_playing=false` until confirmed).
+        """
         row = sanitize_row(LIVE_STATUS_COLUMNS, dict(row))
         live_id = self._current_user_id() or LIVE_STATUS_ID
         row["id"] = live_id
         row["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        updated = self._request(
-            "PATCH",
-            "/live_status",
-            params={"id": f"eq.{live_id}"},
-            json=row,
-            prefer="return=representation",
-        )
-        if not updated:
-            # No row yet (e.g., first contact after a fresh install) – create it.
-            try:
+        try:
+            updated = self._request(
+                "PATCH",
+                "/live_status",
+                params={"id": f"eq.{live_id}"},
+                json=row,
+                prefer="return=representation",
+            )
+            if not updated:
+                # No row yet (e.g., first contact after a fresh install) – create it.
                 self._request("POST", "/live_status", json=row)
-            except SupabaseError as exc:
-                LOG.debug("Could not create the live status row: %s", exc)
+            return True
+        except SupabaseError as exc:
+            LOG.warning("upsert_live_status failed: %s", exc)
+            return False
 
     def delete_samples(self, session_id: str) -> None:
         self._request("DELETE", "/fps_samples", params={"session_id": f"eq.{session_id}"})

@@ -158,6 +158,20 @@ const en = {
     'Authentication required (401/PGRST302). Enable Neon Auth in the Neon Console for anonymous JWT access, or enter a JWT token as the API key.',
   errorDuplicate: 'A game with this process name already exists.',
   errorGeneric: 'Something went wrong. Please try again.',
+
+  /* Thermal throttling (v1.4.0) */
+  thermalThrottlingBadge: 'Thermal Throttling',
+  thermalThrottlingGpu: 'GPU thermal throttling detected',
+  thermalThrottlingCpu: 'CPU thermal throttling detected',
+  thermalThrottlingBoth: 'GPU & CPU thermal throttling detected',
+
+  /* Hide/unhide game (v1.4.0) */
+  hideGame: 'Hide / Not a game',
+  unhideGame: 'Show in list',
+  hideGameConfirm: 'Hide this game from the list?',
+  unhideGameConfirm: 'Show this game in the list again?',
+  showHiddenGames: 'Show hidden games',
+  hideHiddenGames: 'Hide hidden games',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -304,6 +318,20 @@ const cs: Record<TranslationKey, string> = {
     'Chyba ověření (401/PGRST302). Zapněte Neon Auth v Neon Console, aby bylo možné získat anonymní JWT token, nebo zadejte platný JWT klíč.',
   errorDuplicate: 'Hra s tímto názvem procesu už existuje.',
   errorGeneric: 'Něco se pokazilo. Zkuste to prosím znovu.',
+
+  /* Thermal throttling (v1.4.0) */
+  thermalThrottlingBadge: 'Thermal Throttling',
+  thermalThrottlingGpu: 'Zjištěn thermal throttling GPU',
+  thermalThrottlingCpu: 'Zjištěn thermal throttling CPU',
+  thermalThrottlingBoth: 'Zjištěn thermal throttling GPU i CPU',
+
+  /* Hide/unhide game (v1.4.0) */
+  hideGame: 'Skrýt / Není hra',
+  unhideGame: 'Zobrazit v seznamu',
+  hideGameConfirm: 'Skrýt tuto hru ze seznamu?',
+  unhideGameConfirm: 'Znovu zobrazit tuto hru ve seznamu?',
+  showHiddenGames: 'Zobrazit skryté hry',
+  hideHiddenGames: 'Skrýt skryté hry',
 };
 
 const dictionaries: Record<Language, Record<TranslationKey, string>> = { en, cs };

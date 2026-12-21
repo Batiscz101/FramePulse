@@ -94,9 +94,11 @@ class CaptureFailure:
 
 
 def _exe_basename(value: str) -> str:
-    """`C:\\Games\\Game.EXE` -> `game` (to compare the Application column)."""
+    """`C:\\Games\\Game.EXE` -> `game` (to compare the Application column), lowercase."""
     name = value.replace("\\", "/").rsplit("/", 1)[-1]
-    return name[:-4] if name.endswith(".exe") else name
+    if name.endswith(".exe"):
+        name = name[:-4]
+    return name.lower()
 
 
 def map_runtime_to_api(value: str | None) -> str | None:

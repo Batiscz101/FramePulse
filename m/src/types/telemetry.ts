@@ -62,9 +62,14 @@ export type GameSession = {
   gpuLoadAvg?: number | null;
   /** Average CPU temperature in °C during the session (`null` when unknown). */
   cpuTempAvg?: number | null;
+  /** Maximum CPU temperature in °C during the session (`null` when unknown). */
   cpuTempMax?: number | null;
   /** Average CPU load in % during the session (`null` when unknown). */
   cpuLoadAvg?: number | null;
+  /** Whether thermal throttling was detected during the session (v1.4.0). */
+  thermalThrottling?: boolean;
+  /** Which component triggered throttling: 'gpu' | 'cpu' | 'both' (v1.4.0). */
+  thermalThrottlingReason?: string | null;
 };
 
 export type Game = {
@@ -78,6 +83,8 @@ export type Game = {
   iconUrl: string | null;
   /** Newest session first. */
   sessions: GameSession[];
+  /** Whether the game is hidden by the user (v1.4.0). */
+  isHidden?: boolean;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -104,6 +111,8 @@ export type SessionRow = {
   cpu_temp_avg?: number | string | null;
   cpu_temp_max?: number | string | null;
   cpu_load_avg?: number | string | null;
+  thermal_throttling?: boolean | string | null;
+  thermal_throttling_reason?: string | null;
 };
 
 export type GameRow = {
@@ -113,6 +122,7 @@ export type GameRow = {
   created_at: string;
   /** Real game icon (PNG data URI or URL), null when unknown. */
   icon?: string | null;
+  is_hidden?: boolean | string | null;
   sessions?: SessionRow[] | null;
 };
 
@@ -193,6 +203,12 @@ function toNullableNumber(value: number | string | null | undefined): number | n
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function toBoolean(value: boolean | string | null | undefined): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'boolean') return value;
+  return value === 'true' || value === '1' || value === 'yes';
+}
+
 export function mapSession(row: SessionRow, gameId: string): GameSession {
   const parts = localPlayParts(row.played_at);
 
@@ -219,6 +235,8 @@ export function mapSession(row: SessionRow, gameId: string): GameSession {
     cpuTempAvg: toNullableNumber(row.cpu_temp_avg),
     cpuTempMax: toNullableNumber(row.cpu_temp_max),
     cpuLoadAvg: toNullableNumber(row.cpu_load_avg),
+    thermalThrottling: toBoolean(row.thermal_throttling ?? false),
+    thermalThrottlingReason: row.thermal_throttling_reason ?? null,
   };
 }
 
@@ -239,6 +257,7 @@ export function mapGame(row: GameRow): Game {
     shortName: shortNameFor(row.name),
     iconUrl: (row.icon ?? '').trim() ? (row.icon as string).trim() : null,
     sessions,
+    isHidden: toBoolean(row.is_hidden ?? false),
   };
 }
 

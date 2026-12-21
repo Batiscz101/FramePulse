@@ -1,4 +1,4 @@
-﻿{
+{
   "neon_url": "https://neon.tech",
   "neon_api_key": "",
   "neon_auth_url": "",
@@ -8,7 +8,7 @@
   "min_session_seconds": 30,
   "warmup_seconds": 5.0,
   "confirm_frames_seconds": 90,
-  "stall_seconds": 600,
+  "stall_seconds": 45,
   "no_game_cooldown_seconds": 900,
   "preflight_on_start": true,
   "notifications": true,
@@ -17,9 +17,17 @@
   "request_timeout_seconds": 20,
   "ignore_processes": [],
   "force_games": [],
+  "strict_known_games": false,
   "data_dir": "",
   "debug": false,
   "email": "",
-  "password": ""
+  "password": "",
+  "thermal_gpu_temp_threshold": 85.0,
+  "thermal_cpu_temp_threshold": 90.0,
+  "thermal_drop_threshold_percent": 25.0,
+  "notify_on_thermal": true,
+  "notify_gpu_temp_limit": 85.0,
+  "notify_cpu_temp_limit": 90.0,
+  "notify_low_1pct_drop_percent": 30.0
 }
 

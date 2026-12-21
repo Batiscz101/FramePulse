@@ -25,6 +25,10 @@ comment on column public.games.process_name is 'Executable file name, e.g. Cyber
 alter table public.games add column if not exists icon text;
 comment on column public.games.icon is 'Game icon: PNG data URI (data:image/png;base64,...) extracted from the .exe, or an icon URL; NULL = monogram fallback.';
 
+-- v1.4.0: user can mark a game as hidden (not a game / ignore).
+alter table public.games add column if not exists is_hidden boolean not null default false;
+comment on column public.games.is_hidden is 'When true, the game is hidden from the default list (user marked it as "not a game").';
+
 -- One playthrough (game session) of a game.
 create table if not exists public.sessions (
   id uuid primary key default gen_random_uuid(),
@@ -48,7 +52,10 @@ create table if not exists public.sessions (
   cpu_load_avg numeric(5, 2),
   -- v1.3.0: real 1% low / 0.1% low computed from raw PresentMon frame times.
   low_1pct numeric(7, 2),
-  low_0_1pct numeric(7, 2)
+  low_0_1pct numeric(7, 2),
+  -- v1.4.0: thermal throttling detection.
+  thermal_throttling boolean not null default false,
+  thermal_throttling_reason text
 );
 
 comment on table public.sessions is 'Individual playthroughs with aggregated FPS values.';
@@ -66,6 +73,8 @@ comment on column public.sessions.cpu_temp_avg is 'Average CPU temperature in °
 comment on column public.sessions.cpu_load_avg is 'Average CPU load in % during the session.';
 comment on column public.sessions.low_1pct is 'Real 1% low FPS computed from raw PresentMon frame times.';
 comment on column public.sessions.low_0_1pct is 'Real 0.1% low FPS computed from raw PresentMon frame times.';
+comment on column public.sessions.thermal_throttling is 'Whether thermal throttling was detected during the session.';
+comment on column public.sessions.thermal_throttling_reason is 'Which component triggered throttling: gpu, cpu, or both.';
 
 -- Existing installs: add columns introduced in later versions without touching the table.
 alter table public.sessions add column if not exists played_at timestamptz not null default now();
@@ -85,6 +94,8 @@ alter table public.sessions add column if not exists cpu_temp_avg numeric(5, 2);
 alter table public.sessions add column if not exists cpu_load_avg numeric(5, 2);
 alter table public.sessions add column if not exists low_1pct numeric(7, 2);
 alter table public.sessions add column if not exists low_0_1pct numeric(7, 2);
+alter table public.sessions add column if not exists thermal_throttling boolean not null default false;
+alter table public.sessions add column if not exists thermal_throttling_reason text;
 
 -- Time series of FPS within one session.
 create table if not exists public.fps_samples (
@@ -142,7 +153,7 @@ comment on column public.live_status.gpu_temp is 'GPU temperature in °C, when t
 comment on column public.live_status.cpu_temp is 'CPU temperature in °C, when the agent can read it.';
 comment on column public.live_status.gpu_load is 'GPU load in %, when the agent can read it.';
 comment on column public.live_status.cpu_load is 'CPU load in %, when the agent can read it.';
-comment on column public.live_status.updated_at is 'When the agent last wrote this row.';
+comment on column public.live_status.update_at is 'When the agent last wrote this row.';
 
 -- Existing installs: add the telemetry/fact columns without touching the table.
 alter table public.live_status add column if not exists resolution text;
@@ -164,6 +175,10 @@ create unique index if not exists games_process_name_key
 
 create index if not exists games_name_idx
   on public.games (lower(name));
+
+-- Index for filtering hidden games
+create index if not exists games_is_hidden_idx
+  on public.games (is_hidden);
 
 create index if not exists sessions_game_id_played_at_idx
   on public.sessions (game_id, played_at desc);

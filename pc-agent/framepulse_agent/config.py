@@ -55,7 +55,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # When PresentMon captures no frame within this time, the process is not a game.
     "confirm_frames_seconds": 90,
     # When the game stops sending frames (alt-tab for a long time), the session is closed.
-    "stall_seconds": 600,
+    "stall_seconds": 45,
     # How long the same process is ignored after a failure (seconds).
     "no_game_cooldown_seconds": 900,
     # Verify PresentMon permissions right at startup.
@@ -68,9 +68,22 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Additional process name lists (e.g. "mygame.exe").
     "ignore_processes": ["vex.exe"],
     "force_games": [],
+    # When true, only known games (from DB/cache) and force_games are detected.
+    # Unknown processes (heuristic "probably a game") are ignored so common tools
+    # and own apps never become sessions.
+    "strict_known_games": False,
     # Empty = %LOCALAPPDATA%\FramePulseAgent
     "data_dir": "",
     "debug": False,
+    # Thermal throttling detection thresholds (v1.4.0).
+    "thermal_gpu_temp_threshold": 85.0,
+    "thermal_cpu_temp_threshold": 90.0,
+    "thermal_drop_threshold_percent": 25.0,
+    # End-of-session notifications (v1.4.0).
+    "notify_on_thermal": True,
+    "notify_gpu_temp_limit": 85.0,
+    "notify_cpu_temp_limit": 90.0,
+    "notify_low_1pct_drop_percent": 30.0,
 }
 
 _EXE_RE = re.compile(r"[\\/]")
@@ -248,10 +261,20 @@ class Config:
     request_timeout: float
     ignore_processes: frozenset[str] = frozenset()
     force_games: frozenset[str] = frozenset()
+    strict_known_games: bool = False
     neon_auth_url: str = ""
     email: str = ""
     password: str = ""
     debug: bool = False
+    # Thermal throttling detection (v1.4.0)
+    thermal_gpu_temp_threshold: float = 85.0
+    thermal_cpu_temp_threshold: float = 90.0
+    thermal_drop_threshold_percent: float = 25.0
+    # End-of-session notifications (v1.4.0)
+    notify_on_thermal: bool = True
+    notify_gpu_temp_limit: float = 85.0
+    notify_cpu_temp_limit: float = 90.0
+    notify_low_1pct_drop_percent: float = 30.0
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -375,7 +398,7 @@ def load_config(path: Path | None = None) -> Config:
         min_session_seconds=_number(merged, "min_session_seconds", 30, 1),
         warmup_seconds=_number(merged, "warmup_seconds", 5.0, 0.0),
         confirm_frames_seconds=_number(merged, "confirm_frames_seconds", 90, 10),
-        stall_seconds=_number(merged, "stall_seconds", 600, 30),
+        stall_seconds=_number(merged, "stall_seconds", 45, 30),
         no_game_cooldown_seconds=_number(merged, "no_game_cooldown_seconds", 900, 30),
         preflight_on_start=bool(merged.get("preflight_on_start", True)),
         notifications=bool(merged.get("notifications", True)),
@@ -384,7 +407,17 @@ def load_config(path: Path | None = None) -> Config:
         request_timeout=_number(merged, "request_timeout_seconds", 20, 3),
         ignore_processes=_exe_set(merged, "ignore_processes"),
         force_games=_exe_set(merged, "force_games"),
+        strict_known_games=bool(merged.get("strict_known_games", False)),
         debug=bool(merged.get("debug", False)),
+        # Thermal throttling detection (v1.4.0)
+        thermal_gpu_temp_threshold=_number(merged, "thermal_gpu_temp_threshold", 85.0, 50.0),
+        thermal_cpu_temp_threshold=_number(merged, "thermal_cpu_temp_threshold", 90.0, 50.0),
+        thermal_drop_threshold_percent=_number(merged, "thermal_drop_threshold_percent", 25.0, 1.0),
+        # End-of-session notifications (v1.4.0)
+        notify_on_thermal=bool(merged.get("notify_on_thermal", True)),
+        notify_gpu_temp_limit=_number(merged, "notify_gpu_temp_limit", 85.0, 50.0),
+        notify_cpu_temp_limit=_number(merged, "notify_cpu_temp_limit", 90.0, 50.0),
+        notify_low_1pct_drop_percent=_number(merged, "notify_low_1pct_drop_percent", 30.0, 1.0),
         warnings=tuple(warnings),
     )
 

@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useOnReconnect } from '@/hooks/use-reconnect';
 import { useI18n } from '@/lib/i18n-context';
 import { cacheGame, readCachedGame } from '@/lib/offline-cache';
-import { describeError, fetchGame, renameGame } from '@/lib/telemetry-api';
+import { describeError, fetchGame, renameGame, setGameHidden } from '@/lib/telemetry-api';
 import { shortNameFor, type Game } from '@/types/telemetry';
 
 import type { LoadState } from '@/hooks/use-games';
@@ -108,6 +108,21 @@ export function useGame(gameId: string | undefined) {
     [game, gameId],
   );
 
+  const toggleHidden = useCallback(
+    async (hidden: boolean) => {
+      if (!gameId) return;
+
+      await setGameHidden(gameId, hidden);
+
+      if (!mounted.current) return;
+      const next = game ? { ...game, isHidden: hidden } : game;
+
+      setGame(next);
+      if (next) void cacheGame(next);
+    },
+    [game, gameId],
+  );
+
   const missingId = !gameId;
 
   return {
@@ -120,6 +135,7 @@ export function useGame(gameId: string | undefined) {
         : null,
     reload: load,
     rename,
+    toggleHidden,
     offline,
     lastSync,
   };

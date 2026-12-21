@@ -18,6 +18,8 @@ from ctypes import wintypes
 
 import psutil
 
+from framepulse_agent.config import normalize_exe
+
 LOG = logging.getLogger(__name__)
 
 # Window style: tool windows are palettes/overlays, never games.
@@ -401,7 +403,7 @@ def is_probable_game(
     own_pids: frozenset[int] = frozenset(),
 ) -> bool:
     """Heuristic: can this window belong to a game?"""
-    exe = window.exe.lower()
+    exe = normalize_exe(window.exe)
     if not exe or window.pid in own_pids or window.pid <= 4:
         return False
     if exe in IGNORED_PROCESSES or exe in ignore_processes:
@@ -440,15 +442,24 @@ def choose_candidate(
     own_pids: frozenset[int] = frozenset(),
     blocked: dict[str, float] | None = None,
     now: float = 0.0,
+    strict_known_games: bool = False,
 ) -> GameCandidate | None:
-    """Selects the most likely game (foreground → known → largest window)."""
+    """Selects the most likely game (foreground → known → largest window).
+
+    When `strict_known_games` is true, only processes listed in
+    `known_processes` or `force_games` are considered; the heuristic
+    "probably a game" path is disabled for unknown executables so common
+    tools and own apps never become sessions.
+    """
     blocked = blocked or {}
     best: WindowInfo | None = None
     best_key: tuple[float, float, float] | None = None
 
     for window in windows:
-        exe = window.exe.lower()
+        exe = normalize_exe(window.exe)
         if blocked.get(exe, 0.0) > now:
+            continue
+        if strict_known_games and exe not in known_processes and exe not in force_games:
             continue
         if not is_probable_game(
             window,
@@ -502,12 +513,18 @@ def process_alive(pid: int, create_time: float | None = None) -> bool:
         try:
             if abs(process.create_time() - create_time) > 0.5:
                 return False
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except psutil.NoSuchProcess:
+            # Process disappeared after construction – it is NOT alive.
+            return False
+        except (psutil.AccessDenied, psutil.ZombieProcess):
             pass
 
     try:
         return process.status() != psutil.STATUS_ZOMBIE
-    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+    except psutil.NoSuchProcess:
+        # Process exited between construction and status query – NOT alive.
+        return False
+    except (psutil.AccessDenied, psutil.ZombieProcess):
         return True
 
 

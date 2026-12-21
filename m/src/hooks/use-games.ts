@@ -25,6 +25,7 @@ export function useGames() {
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [lastSync, setLastSync] = useState<number | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
 
   const mounted = useRef(true);
   const hasLoaded = useRef(false);
@@ -45,7 +46,8 @@ export function useGames() {
       if (!mounted.current) return;
 
       if (cached && cached.data.length > 0) {
-        setGames(cached.data);
+        const filtered = showHidden ? cached.data : cached.data.filter((g) => !g.isHidden);
+        setGames(filtered);
         setState('ready');
         setLastSync(cached.savedAt);
       }
@@ -56,7 +58,8 @@ export function useGames() {
       if (!mounted.current) return;
 
       hasLoaded.current = true;
-      setGames(next);
+      const filtered = showHidden ? next : next.filter((g) => !g.isHidden);
+      setGames(filtered);
       setFailure(null);
       setState('ready');
       setOffline(false);
@@ -71,7 +74,8 @@ export function useGames() {
 
       if (cached) {
         // Offline browsing: keep the saved data, no error screen.
-        setGames(cached.data);
+        const filtered = showHidden ? cached.data : cached.data.filter((g) => !g.isHidden);
+        setGames(filtered);
         setLastSync(cached.savedAt);
         setFailure(null);
         setState('ready');
@@ -85,7 +89,7 @@ export function useGames() {
     } finally {
       if (mounted.current) setRefreshing(false);
     }
-  }, []);
+  }, [showHidden]);
 
   useFocusEffect(
     useCallback(() => {
@@ -102,6 +106,15 @@ export function useGames() {
     void load('refresh');
   }, [load]);
 
+  const toggleShowHidden = useCallback(() => {
+    setShowHidden((prev) => {
+      const next = !prev;
+      // Reload games with new filter
+      void load('refresh');
+      return next;
+    });
+  }, [load]);
+
   return {
     games,
     state,
@@ -110,5 +123,7 @@ export function useGames() {
     refresh,
     offline,
     lastSync,
+    showHidden,
+    toggleShowHidden,
   };
 }

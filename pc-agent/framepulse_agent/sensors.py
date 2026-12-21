@@ -1124,6 +1124,76 @@ class TelemetryCollector:
             "cpu_load_avg": _mean(cpu_loads),
         }
 
+    # Thermal throttling detection (v1.4.0)
+    def detect_thermal_throttling(
+        self,
+        gpu_temp_threshold: float = 85.0,
+        cpu_temp_threshold: float = 90.0,
+        drop_threshold_percent: float = 25.0,
+    ) -> tuple[bool, str | None]:
+        """
+        Detects thermal throttling by checking if temperature is near critical
+        limits AND there's a significant drop in clocks/load/FPS in the latter
+        part of the session compared to the earlier part.
+
+        Returns (detected: bool, reason: "gpu" | "cpu" | "both" | None)
+        """
+        if not self._gpu and not self._cpu:
+            return False, None
+
+        throttling_reasons: list[str] = []
+
+        # Check GPU thermal throttling
+        if self._gpu:
+            gpu_temps = [s.temp_c for s in self._gpu if s.temp_c is not None]
+            gpu_loads = [s.load_percent for s in self._gpu if s.load_percent is not None]
+
+            if gpu_temps:
+                max_temp = max(gpu_temps)
+                # Check if max temp is near threshold
+                if max_temp >= gpu_temp_threshold:
+                    # Check for load drop in second half vs first half
+                    if len(gpu_loads) >= 4:
+                        mid = len(gpu_loads) // 2
+                        first_half_load = _mean(gpu_loads[:mid])
+                        second_half_load = _mean(gpu_loads[mid:])
+                        if first_half_load and first_half_load > 0:
+                            drop_pct = ((first_half_load - second_half_load) / first_half_load) * 100
+                            if drop_pct >= drop_threshold_percent:
+                                throttling_reasons.append("gpu")
+
+        # Check CPU thermal throttling
+        if self._cpu:
+            cpu_temps = [s.temp_c for s in self._cpu if s.temp_c is not None]
+            cpu_loads = [s.load_percent for s in self._cpu if s.load_percent is not None]
+
+            if cpu_temps:
+                max_temp = max(cpu_temps)
+                if max_temp >= cpu_temp_threshold:
+                    if len(cpu_loads) >= 4:
+                        mid = len(cpu_loads) // 2
+                        first_half_load = _mean(cpu_loads[:mid])
+                        second_half_load = _mean(cpu_loads[mid:])
+                        if first_half_load and first_half_load > 0:
+                            drop_pct = ((first_half_load - second_half_load) / first_half_load) * 100
+                            if drop_pct >= drop_threshold_percent:
+                                throttling_reasons.append("cpu")
+
+        if not throttling_reasons:
+            return False, None
+
+        reason = "both" if len(throttling_reasons) > 1 else throttling_reasons[0]
+        return True, reason
+
+    def get_thermal_summary(self) -> dict[str, float | None]:
+        """Returns thermal summary for end-of-session notification evaluation."""
+        gpu_temps = [sample.temp_c for sample in self._gpu if sample.temp_c is not None]
+        cpu_temps = [sample.temp_c for sample in self._cpu if sample.temp_c is not None]
+        return {
+            "gpu_temp_max": _maximum(gpu_temps),
+            "cpu_temp_max": _maximum(cpu_temps),
+        }
+
 
 def _mean(values: Sequence[float]) -> float | None:
     if not values:
