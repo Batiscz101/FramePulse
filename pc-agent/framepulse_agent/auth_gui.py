@@ -19,7 +19,7 @@ def _authenticate_neon(neon_url: str, auth_url: str, mode: str, email: str, pass
     if not base: raise RuntimeError("Neon Auth URL is missing.")
     ep = f"{base}/sign-up/email" if mode == "register" else f"{base}/sign-in/email"
     body = {"email": email.strip(), "password": password, "name": email.strip().split("@")[0] or "Player"} if mode == "register" else {"email": email.strip(), "password": password}
-    req = urllib.request.Request(ep, data=json.dumps(body).encode("utf-8"), method="POST", headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.3.0"})
+    req = urllib.request.Request(ep, data=json.dumps(body).encode("utf-8"), method="POST", headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.4.0"})
     try:
         opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
         with opener.open(req, timeout=15) as resp:

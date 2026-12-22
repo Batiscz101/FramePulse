@@ -564,7 +564,7 @@ class SupabaseClient:
             sign_url,
             data=payload,
             method="POST",
-            headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.3.0"},
+            headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": "http://localhost", "User-Agent": "FramePulseAgent/1.4.0"},
         )
         try:
             opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
@@ -594,7 +594,7 @@ class SupabaseClient:
             method="GET",
             headers={
                 "Accept": "application/json",
-                "User-Agent": "FramePulseAgent/1.3.0",
+                "User-Agent": "FramePulseAgent/1.4.0",
             },
         )
         try:

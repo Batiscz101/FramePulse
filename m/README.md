@@ -1,7 +1,7 @@
 # FramePulse — mobile app
 
 Expo (React Native + TypeScript) FPS telemetry. Minimalist dark design
-inspired by Apple Health / Whoop / Linear. Version 1.3.0.
+inspired by Apple Health / Whoop / Linear. Version 1.4.0.
 
 ## Connect to Neon
 
