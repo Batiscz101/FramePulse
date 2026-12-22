@@ -5,7 +5,7 @@ Personal game-performance telemetry. A quiet **Windows 10/11 tray agent** measur
 sessions in **Neon (Postgres Data API + Neon Auth)**, and an **Expo / React Native** mobile app
 displays them as clean, minimalist dark charts.
 
-Current version: **1.3.0** (agent `pc-agent`, app `m`, schema `neon`).
+Current version: **1.4.0** (agent `pc-agent`, app `m`, schema `neon`).
 
 <!--
   📸 Screenshots / demo:
@@ -79,7 +79,7 @@ FramePulse/
 
 ## Quick Start (End Users)
 
-1. **Mobile app** (`FramePulse-v1.3.0.apk`): install the APK, tap **Account** (top-right), create
+1. **Mobile app** (`FramePulse-v1.4.0.apk`): install the APK, tap **Account** (top-right), create
    an account with your **email and password**.
 2. **PC agent** (`FramePulseAgent.exe`): run it (it creates `config.json` in
    `%LOCALAPPDATA%\FramePulseAgent`, or next to the exe). Fill in the same `email` + `password` and
